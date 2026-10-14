@@ -17,7 +17,7 @@ const AIEnhanceButton = ({ text, onEnhanced, type = 'jobDescription' }) => {
       const response = await aiService.enhanceText(text, type);
       
       if (response.success && response.data) {
-        onEnhanced(response.data.enhanced);
+        onEnhanced(response.data.enhanced || response.data);
         toast.success('Text enhanced successfully!');
       }
     } catch (error) {

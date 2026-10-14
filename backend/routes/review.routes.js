@@ -6,11 +6,19 @@ import {
   deleteReview,
   markHelpful
 } from '../controllers/review.controller.js';
-import { protect } from '../middleware/auth.middleware.js';
+import { protect, optionalAuth } from '../middleware/auth.middleware.js';
 import { validateObjectId } from '../middleware/validation.middleware.js';
 
 const router = express.Router();
 
+router.get('/', optionalAuth, (req, res, next) => {
+  const targetId = req.query.worker || req.query.userId || req.query.reviewee || (req.user ? req.user._id : null);
+  if (!targetId) {
+    return res.status(200).json({ success: true, count: 0, data: [] });
+  }
+  req.params.userId = targetId;
+  return getReviews(req, res, next);
+});
 router.get('/:userId', validateObjectId('userId'), getReviews);
 router.post('/', protect, createReview);
 router.put('/:id', protect, validateObjectId(), updateReview);

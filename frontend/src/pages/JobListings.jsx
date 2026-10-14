@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FiSearch, FiMapPin, FiDollarSign, FiBriefcase, FiFilter, FiClock, FiUsers, FiChevronDown } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -8,14 +8,15 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
 
 const JobListings = () => {
+  const [searchParams] = useSearchParams();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState({ 
-    search: '', 
-    category: '', 
-    location: '', 
-    type: '',
+    search: searchParams.get('search') || '', 
+    category: searchParams.get('category') || searchParams.get('profession') || '', 
+    location: searchParams.get('location') || searchParams.get('city') || searchParams.get('district') || '', 
+    type: searchParams.get('type') || '',
     sortBy: '-createdAt'
   });
   const [showFilters, setShowFilters] = useState(false);
@@ -31,29 +32,50 @@ const JobListings = () => {
   ];
 
   useEffect(() => {
+    const cat = searchParams.get('category') || searchParams.get('profession');
+    const loc = searchParams.get('location') || searchParams.get('city') || searchParams.get('district');
+    const srch = searchParams.get('search');
+    const typ = searchParams.get('type');
+    if (cat || loc || srch || typ) {
+      const updated = {
+        search: srch !== null ? srch : filters.search,
+        category: cat !== null ? cat : filters.category,
+        location: loc !== null ? loc : filters.location,
+        type: typ !== null ? typ : filters.type,
+        sortBy: filters.sortBy
+      };
+      setFilters(updated);
+      fetchJobs(updated, 1);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     fetchJobs();
   }, [filters.sortBy, pagination.page]);
 
-  const fetchJobs = async () => {
+  const fetchJobs = async (customFilters = null, customPage = null) => {
     try {
       setLoading(true);
       setError(null);
+      const activeFilters = customFilters || filters;
+      const activePage = customPage || pagination.page;
       
       const params = {
-        page: pagination.page,
+        page: activePage,
         limit: 10,
-        sortBy: filters.sortBy
+        sortBy: activeFilters.sortBy
       };
 
-      if (filters.search) params.search = filters.search;
-      if (filters.category && filters.category !== 'All') params.category = filters.category;
-      if (filters.location && filters.location !== 'All') params.city = filters.location;
-      if (filters.type && filters.type !== 'All') params.type = filters.type;
+      if (activeFilters.search) params.search = activeFilters.search;
+      if (activeFilters.category && activeFilters.category !== 'All') params.category = activeFilters.category;
+      if (activeFilters.location && activeFilters.location !== 'All') params.city = activeFilters.location;
+      if (activeFilters.type && activeFilters.type !== 'All') params.type = activeFilters.type;
 
       const { data } = await api.get('/jobs', { params });
       setJobs(data.data || []);
       setPagination(prev => ({
         ...prev,
+        page: activePage,
         pages: data.pages || 1,
         total: data.total || 0
       }));
@@ -69,7 +91,7 @@ const JobListings = () => {
   const handleSearch = (e) => {
     e.preventDefault();
     setPagination(prev => ({ ...prev, page: 1 }));
-    fetchJobs();
+    fetchJobs(null, 1);
   };
 
   const handleFilterChange = (key, value) => {
@@ -78,13 +100,13 @@ const JobListings = () => {
 
   const applyFilters = () => {
     setPagination(prev => ({ ...prev, page: 1 }));
-    fetchJobs();
+    fetchJobs(null, 1);
   };
 
   const clearFilters = () => {
-    setFilters({ search: '', category: '', location: '', type: '', sortBy: '-createdAt' });
-    setPagination(prev => ({ ...prev, page: 1 }));
-    setTimeout(fetchJobs, 0);
+    const defaultFilters = { search: '', category: '', location: '', type: '', sortBy: '-createdAt' };
+    setFilters(defaultFilters);
+    fetchJobs(defaultFilters, 1);
   };
 
   const formatSalary = (salary) => {

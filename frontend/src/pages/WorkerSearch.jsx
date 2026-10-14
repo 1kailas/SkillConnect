@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FiSearch, FiMapPin, FiStar, FiAward, FiFilter, FiBriefcase } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -7,13 +7,35 @@ import api from '../lib/axios';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const WorkerSearch = () => {
+  const [searchParams] = useSearchParams();
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ search: '', category: '', location: '', rating: '' });
+  const [filters, setFilters] = useState({
+    search: searchParams.get('search') || '',
+    category: searchParams.get('category') || searchParams.get('profession') || '',
+    location: searchParams.get('location') || searchParams.get('district') || searchParams.get('city') || '',
+    rating: searchParams.get('rating') || ''
+  });
   const [showFilters, setShowFilters] = useState(false);
 
   const categories = ['All', 'Electrician', 'Plumber', 'Carpenter', 'Mason', 'Painter', 'Welder', 'AC Technician', 'Driver', 'Security', 'Other'];
   const locations = ['All', 'Kochi', 'Thiruvananthapuram', 'Kozhikode', 'Thrissur', 'Kottayam'];
+
+  useEffect(() => {
+    const cat = searchParams.get('category') || searchParams.get('profession');
+    const loc = searchParams.get('location') || searchParams.get('district') || searchParams.get('city');
+    const srch = searchParams.get('search');
+    const rat = searchParams.get('rating');
+    if (cat || loc || srch || rat) {
+      setFilters(prev => ({
+        ...prev,
+        category: cat !== null ? (cat || '') : prev.category,
+        location: loc !== null ? (loc || '') : prev.location,
+        search: srch !== null ? (srch || '') : prev.search,
+        rating: rat !== null ? (rat || '') : prev.rating
+      }));
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     fetchWorkers();
@@ -43,8 +65,10 @@ const WorkerSearch = () => {
     const matchesLocation = filters.location === '' || filters.location === 'All' || 
       worker.location?.city === filters.location;
     
-    const matchesRating = filters.rating === '' || 
-      (worker.rating && worker.rating >= parseFloat(filters.rating));
+    const workerRating = typeof worker.rating === 'object' && worker.rating !== null
+      ? (worker.rating.average || 0)
+      : (Number(worker.rating) || 0);
+    const matchesRating = filters.rating === '' || workerRating >= parseFloat(filters.rating);
     
     return matchesSearch && matchesCategory && matchesLocation && matchesRating;
   });
@@ -139,8 +163,14 @@ const WorkerSearch = () => {
                 <div className="flex items-center gap-4 mb-4 text-sm">
                   <div className="flex items-center gap-1 text-amber-600">
                     <FiStar className="w-4 h-4 fill-current" />
-                    <span className="font-semibold">{worker.rating ? Number(worker.rating).toFixed(1) : 'N/A'}</span>
-                    <span className="text-slate-500">({worker.totalReviews || 0})</span>
+                    <span className="font-semibold">
+                      {(typeof worker.rating === 'object' && worker.rating?.average) 
+                        ? Number(worker.rating.average).toFixed(1) 
+                        : (Number(worker.rating) > 0 ? Number(worker.rating).toFixed(1) : 'New')}
+                    </span>
+                    <span className="text-slate-500">
+                      ({typeof worker.rating === 'object' ? (worker.rating?.count || 0) : (worker.totalReviews || 0)})
+                    </span>
                   </div>
                   <span className="flex items-center gap-1 text-slate-600">
                     <FiMapPin className="w-4 h-4" />

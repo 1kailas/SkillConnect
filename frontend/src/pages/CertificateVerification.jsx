@@ -1,38 +1,27 @@
 import { useState } from 'react';
 import { FiSearch, FiCheckCircle, FiXCircle, FiAward, FiCalendar, FiUser, FiFileText } from 'react-icons/fi';
 import { motion } from 'framer-motion';
+import api from '../lib/axios';
 
 const CertificateVerification = () => {
   const [certificateId, setCertificateId] = useState('');
   const [verificationResult, setVerificationResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  // Mock verification data
-  const mockCertificate = {
-    valid: true,
-    id: 'CERT-2024-001234',
-    name: 'ITI Electrician Certificate',
-    holderName: 'Rajesh Kumar',
-    issuer: 'Government ITI Kerala',
-    issueDate: 'January 15, 2020',
-    expiryDate: 'Lifetime',
-    verifiedDate: 'March 10, 2024',
-    skills: ['Electrical Wiring', 'Panel Installation', 'Safety Standards'],
-  };
-
-  const handleVerify = (e) => {
+  const handleVerify = async (e) => {
     e.preventDefault();
+    if (!certificateId.trim()) return;
     setLoading(true);
     
-    // Simulate API call
-    setTimeout(() => {
-      if (certificateId.toLowerCase().includes('cert')) {
-        setVerificationResult(mockCertificate);
-      } else {
-        setVerificationResult({ valid: false });
-      }
+    try {
+      const { data } = await api.get(`/certificates/verify/${encodeURIComponent(certificateId.trim())}`);
+      setVerificationResult(data.data || { valid: false });
+    } catch (err) {
+      // If 404 or error, report not found
+      setVerificationResult({ valid: false });
+    } finally {
       setLoading(false);
-    }, 1500);
+    }
   };
 
   return (

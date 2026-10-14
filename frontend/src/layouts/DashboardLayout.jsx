@@ -3,14 +3,14 @@ import { useState, useEffect } from 'react';
 import {
   FiHome, FiUser, FiBriefcase, FiFileText, FiAward, FiImage,
   FiStar, FiMessageSquare, FiBell, FiSettings, FiLogOut, FiMenu, FiX,
-  FiUsers, FiShield, FiBarChart, FiSearch
+  FiUsers, FiShield, FiBarChart, FiSearch, FiPlusCircle
 } from 'react-icons/fi';
 import useAuthStore from '../store/authStore';
-import AIHelperBot from '../components/AIHelperBot';
 
 const DashboardLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
@@ -28,28 +28,55 @@ const DashboardLayout = () => {
     navigate('/');
   };
 
+  const handleSearch = (e) => {
+    e.preventDefault();
+    if (!searchQuery.trim()) return;
+    const q = encodeURIComponent(searchQuery.trim());
+    if (user?.role === 'worker') {
+      navigate(`/dashboard/worker/jobs?search=${q}`);
+    } else if (user?.role === 'employer') {
+      navigate(`/dashboard/employer/workers?search=${q}`);
+    } else if (user?.role === 'admin') {
+      navigate(`/dashboard/admin/users?search=${q}`);
+    } else {
+      navigate(`/workers?profession=${q}`);
+    }
+  };
+
   const menuItems = {
     worker: [
       { path: '/dashboard/worker', icon: FiHome, label: 'Overview' },
       { path: '/dashboard/worker/jobs', icon: FiBriefcase, label: 'Find Work' },
       { path: '/dashboard/worker/applications', icon: FiFileText, label: 'Applications' },
-      { path: '/dashboard/worker/profile', icon: FiUser, label: 'My Skills' },
+      { path: '/dashboard/worker/profile', icon: FiUser, label: 'My Skills & Profile' },
       { path: '/dashboard/worker/certificates', icon: FiAward, label: 'Certifications' },
+      { path: '/dashboard/worker/portfolio', icon: FiImage, label: 'My Portfolio' },
+      { path: '/dashboard/worker/reviews', icon: FiStar, label: 'Client Reviews' },
       { path: '/dashboard/worker/messages', icon: FiMessageSquare, label: 'Messages' },
+      { path: '/dashboard/worker/notifications', icon: FiBell, label: 'Notifications' },
       { path: '/dashboard/worker/settings', icon: FiSettings, label: 'Settings' },
     ],
     employer: [
       { path: '/dashboard/employer', icon: FiHome, label: 'Overview' },
+      { path: '/dashboard/employer/create-job', icon: FiPlusCircle, label: 'Post a Job' },
       { path: '/dashboard/employer/jobs', icon: FiBriefcase, label: 'My Postings' },
-      { path: '/dashboard/employer/workers', icon: FiUsers, label: 'Talent Scout' },
       { path: '/dashboard/employer/applications', icon: FiFileText, label: 'Applications' },
+      { path: '/dashboard/employer/workers', icon: FiUsers, label: 'Talent Scout' },
+      { path: '/dashboard/employer/reviews', icon: FiStar, label: 'Worker Reviews' },
+      { path: '/dashboard/employer/profile', icon: FiUser, label: 'Company Profile' },
       { path: '/dashboard/employer/messages', icon: FiMessageSquare, label: 'Inbox' },
+      { path: '/dashboard/employer/notifications', icon: FiBell, label: 'Notifications' },
       { path: '/dashboard/employer/settings', icon: FiSettings, label: 'Settings' },
     ],
     admin: [
       { path: '/dashboard/admin', icon: FiBarChart, label: 'Analytics' },
-      { path: '/dashboard/admin/users', icon: FiUsers, label: 'User Types' },
+      { path: '/dashboard/admin/users', icon: FiUsers, label: 'User Management' },
       { path: '/dashboard/admin/certificates', icon: FiShield, label: 'Verifications' },
+      { path: '/dashboard/admin/jobs', icon: FiBriefcase, label: 'Job Moderation' },
+      { path: '/dashboard/admin/reviews', icon: FiStar, label: 'Review Moderation' },
+      { path: '/dashboard/admin/messages', icon: FiMessageSquare, label: 'Support Desk' },
+      { path: '/dashboard/admin/notifications', icon: FiBell, label: 'Notifications' },
+      { path: '/dashboard/admin/settings', icon: FiSettings, label: 'System Settings' },
     ]
   };
 
@@ -170,22 +197,28 @@ const DashboardLayout = () => {
               <FiMenu size={24} />
             </button>
             
-            <div className="hidden md:flex items-center gap-4 text-slate-400 bg-slate-50 px-4 py-2 rounded-full border border-slate-200">
-               <FiSearch size={18} />
+            <form onSubmit={handleSearch} className="hidden md:flex items-center gap-2 text-slate-400 bg-slate-50 px-4 py-2 rounded-full border border-slate-200 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 transition-all">
+               <FiSearch size={18} className="text-slate-400" />
                <input 
                  type="text" 
+                 value={searchQuery}
+                 onChange={(e) => setSearchQuery(e.target.value)}
                  placeholder="Search anything..." 
                  className="bg-transparent border-none focus:outline-none text-sm text-slate-700 w-48"
                />
-               <span className="text-xs border border-slate-300 rounded px-1.5 py-0.5">⌘K</span>
-            </div>
+               <button type="submit" className="text-[11px] text-slate-400 bg-white border border-slate-200 hover:text-slate-700 rounded px-1.5 py-0.5">Enter</button>
+            </form>
           </div>
 
           <div className="flex items-center gap-3 sm:gap-6">
-            <button className="relative p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors">
+            <Link 
+              to={`/dashboard/${user?.role}/notifications`}
+              className="relative p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors"
+              title="Notifications"
+            >
               <FiBell size={20} />
               <span className="absolute top-1 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
-            </button>
+            </Link>
             
             <div className="h-8 w-px bg-slate-200 hidden sm:block"></div>
             
@@ -205,8 +238,6 @@ const DashboardLayout = () => {
           </div>
         </main>
       </div>
-
-      <AIHelperBot />
     </div>
   );
 };

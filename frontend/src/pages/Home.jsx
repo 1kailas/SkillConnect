@@ -1,8 +1,29 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiBriefcase, FiAward, FiMapPin, FiStar, FiUsers, FiTrendingUp, FiShield, FiArrowRight, FiCheck } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 
 const Home = () => {
+  const [heroQuery, setHeroQuery] = useState('');
+  const [heroDistrict, setHeroDistrict] = useState('');
+  const navigate = useNavigate();
+
+  const handleHeroSearch = (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (heroQuery.trim()) params.append('profession', heroQuery.trim());
+    if (heroDistrict) params.append('location', heroDistrict);
+    navigate(`/workers?${params.toString()}`);
+  };
+
+  const quickProfessions = [
+    'Electrician', 'Plumber', 'Carpenter', 'AC Technician', 'Painter', 'Mason', 'Welder'
+  ];
+
+  const popularDistricts = [
+    'Kochi', 'Thiruvananthapuram', 'Kozhikode', 'Thrissur', 'Kottayam'
+  ];
+
   const stats = [
     { label: 'Verified Workers', value: '1,500+', icon: FiUsers },
     { label: 'Active Employers', value: '500+', icon: FiBriefcase },
@@ -74,15 +95,85 @@ const Home = () => {
                   in Your Area
                 </span>
               </h1>
-              <p className="text-xl mb-8 text-slate-600 leading-relaxed max-w-lg">
+              <p className="text-xl mb-6 text-slate-600 leading-relaxed max-w-lg">
                 Connect directly with verified professionals in Kerala. No middlemen, just quality work and transparent pricing for Tier 2 & 3 cities.
               </p>
+
+              {/* Interactive Search Bar */}
+              <form 
+                onSubmit={handleHeroSearch}
+                className="bg-white p-2.5 rounded-2xl shadow-xl shadow-primary-900/5 border border-slate-200/80 mb-6 flex flex-col sm:flex-row gap-2 max-w-xl"
+              >
+                <div className="flex-1 flex items-center gap-2.5 px-3 py-2 bg-slate-50/80 rounded-xl border border-slate-200/60 focus-within:border-primary-400 focus-within:bg-white transition-all">
+                  <FiSearch className="text-primary-500 shrink-0" size={18} />
+                  <input
+                    type="text"
+                    value={heroQuery}
+                    onChange={(e) => setHeroQuery(e.target.value)}
+                    placeholder="E.g. Electrician, Carpenter..."
+                    className="w-full bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:w-44 flex items-center gap-2 px-3 py-2 bg-slate-50/80 rounded-xl border border-slate-200/60 focus-within:border-primary-400 focus-within:bg-white transition-all">
+                  <FiMapPin className="text-slate-400 shrink-0" size={16} />
+                  <select
+                    value={heroDistrict}
+                    onChange={(e) => setHeroDistrict(e.target.value)}
+                    className="w-full bg-transparent border-none text-sm text-slate-700 focus:outline-none cursor-pointer"
+                  >
+                    <option value="">All Kerala</option>
+                    {popularDistricts.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary rounded-xl px-5 py-2.5 text-sm font-semibold shadow-md shadow-primary-500/20 whitespace-nowrap"
+                >
+                  Find Talent
+                </button>
+              </form>
+
+              {/* Quick Category Pills */}
+              <div className="mb-6 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap text-xs">
+                  <span className="text-slate-400 font-medium">Popular:</span>
+                  {quickProfessions.map(prof => (
+                    <Link
+                      key={prof}
+                      to={`/workers?profession=${encodeURIComponent(prof)}`}
+                      className="px-2.5 py-1 bg-white hover:bg-primary-50 hover:text-primary-700 text-slate-600 rounded-lg border border-slate-200 hover:border-primary-200 font-medium transition-all shadow-2xs"
+                    >
+                      {prof}
+                    </Link>
+                  ))}
+                </div>
+                
+                <div className="flex items-center gap-2 flex-wrap text-xs">
+                  <span className="text-slate-400 font-medium flex items-center gap-1">
+                    <FiMapPin size={12} /> Hubs:
+                  </span>
+                  {popularDistricts.map(dist => (
+                    <Link
+                      key={dist}
+                      to={`/workers?location=${encodeURIComponent(dist)}`}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-md transition-colors"
+                    >
+                      {dist}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex flex-wrap gap-4">
-                <Link to="/auth/signup" className="btn btn-primary rounded-full px-8 py-4 text-lg shadow-xl shadow-primary-500/20 hover:scale-105 transition-transform">
+                <Link to="/auth/signup" className="btn btn-primary rounded-full px-8 py-3.5 text-base shadow-xl shadow-primary-500/20 hover:scale-105 transition-transform">
                   Get Started
                 </Link>
-                <Link to="/workers" className="btn btn-secondary rounded-full px-8 py-4 text-lg hover:bg-slate-50 hover:scale-105 transition-transform">
-                  Find Workers
+                <Link to="/jobs" className="btn btn-secondary rounded-full px-8 py-3.5 text-base hover:bg-slate-50 hover:scale-105 transition-transform">
+                  Explore Jobs
                 </Link>
               </div>
               

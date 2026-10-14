@@ -153,10 +153,20 @@ const JobDetails = () => {
 
   // Extract values with fallbacks
   const salary = job.salary || job.budget;
-  const requirements = job.requirements || [];
-  const skills = job.skills || job.skillsRequired || [];
-  const benefits = job.benefits || [];
-  const applicantCount = job.applicants?.length || job.applicantCount || 0;
+  const requirements = Array.isArray(job.requirements)
+    ? job.requirements
+    : typeof job.requirements === 'string'
+    ? [job.requirements]
+    : job.requirements?.education
+    ? [job.requirements.education]
+    : [];
+  const skills = Array.isArray(job.skills)
+    ? job.skills
+    : Array.isArray(job.skillsRequired)
+    ? job.skillsRequired
+    : [];
+  const benefits = Array.isArray(job.benefits) ? job.benefits : [];
+  const applicantCount = Array.isArray(job.applicants) ? job.applicants.length : (Number(job.applicantCount) || 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

@@ -62,8 +62,9 @@ const useAuthStore = create(
       // Get current user
       getCurrentUser: async (userId) => {
         try {
-          const { data } = await api.get(`/auth/me/${userId}`);
-          set({ user: data.data });
+          const endpoint = userId ? `/auth/me/${userId}` : '/auth/me';
+          const { data } = await api.get(endpoint);
+          set({ user: data.data, isAuthenticated: true });
           return data.data;
         } catch (error) {
           set({ user: null, isAuthenticated: false });

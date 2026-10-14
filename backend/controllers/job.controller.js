@@ -12,6 +12,9 @@ export const getJobs = async (req, res, next) => {
       jobType,
       city,
       status,
+      search,
+      q,
+      type,
       page = 1,
       limit = 12,
       sortBy = '-createdAt',
@@ -27,19 +30,32 @@ export const getJobs = async (req, res, next) => {
       query.employer = employer;
     }
 
-    if (category) {
-      query.category = category;
+    const searchVal = search || q;
+    if (searchVal && searchVal.trim() !== '') {
+      const reg = safeRegex(searchVal.trim());
+      query.$or = [
+        { title: reg },
+        { description: reg },
+        { category: reg },
+        { skills: reg }
+      ];
     }
 
-    if (jobType) {
-      query.jobType = jobType;
+    if (category && category !== 'All') {
+      query.category = safeRegex(category.trim());
     }
 
-    if (city) {
-      query['location.city'] = safeRegex(city);
+    const effectiveJobType = jobType || type;
+    if (effectiveJobType && effectiveJobType !== 'All') {
+      const normalizedType = effectiveJobType.toLowerCase().replace(/\s+/g, '-');
+      query.jobType = safeRegex(normalizedType);
     }
 
-    if (status) {
+    if (city && city !== 'All') {
+      query['location.city'] = safeRegex(city.trim());
+    }
+
+    if (status && status !== 'All') {
       query.status = status;
     }
 
@@ -246,7 +262,7 @@ export const deleteJob = async (req, res, next) => {
       });
     }
 
-    if (job.employer.toString() !== req.user._id.toString()) {
+    if (job.employer.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(401).json({
         success: false,
         message: 'Not authorized to delete this job'

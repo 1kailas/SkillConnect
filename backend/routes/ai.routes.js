@@ -1,6 +1,6 @@
 import express from 'express';
 import { body } from 'express-validator';
-import { protect } from '../middleware/auth.middleware.js';
+import { protect, optionalAuth } from '../middleware/auth.middleware.js';
 import {
   getJobRecommendations,
   getWorkerRecommendations,
@@ -41,12 +41,15 @@ const chatValidation = [
   body('role').optional().isIn(['worker', 'employer', 'admin', 'general'])
 ];
 
-// Routes
-
 // Health check - public
 router.get('/health', getHealth);
 
-// All AI routes require authentication
+// Chat & salary estimation - accessible publicly with optional authentication
+router.post('/chat', optionalAuth, chatValidation, chat);
+router.delete('/chat/:conversationId', optionalAuth, clearConversation);
+router.post('/salary/estimate', optionalAuth, estimateSalary);
+
+// Protected routes below
 router.use(protect);
 
 // Recommendations
@@ -65,12 +68,5 @@ router.post('/search/enhance', enhanceSearch);
 
 // Interview
 router.post('/interview/questions', generateInterviewQuestions);
-
-// Salary
-router.post('/salary/estimate', estimateSalary);
-
-// Chat
-router.post('/chat', chatValidation, chat);
-router.delete('/chat/:conversationId', clearConversation);
 
 export default router;

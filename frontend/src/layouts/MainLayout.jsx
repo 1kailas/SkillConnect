@@ -1,12 +1,14 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { FiMenu, FiX, FiChevronDown, FiUser, FiLinkedin, FiTwitter, FiFacebook, FiInstagram } from 'react-icons/fi';
+import toast from 'react-hot-toast';
 import useAuthStore from '../store/authStore';
 
 const MainLayout = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [newsletterEmail, setNewsletterEmail] = useState('');
   const { isAuthenticated, user, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -279,8 +281,18 @@ const MainLayout = () => {
             <div>
               <h4 className="text-white font-bold mb-6">Platform</h4>
               <ul className="space-y-3 text-sm">
-                {['How it Works', 'Browse Professionals', 'Post a Job', 'Pricing Plans', 'Success Stories'].map(item => (
-                  <li key={item}><a href="#" className="hover:text-primary-400 transition-colors">{item}</a></li>
+                {[
+                  { name: 'How It Works', path: '/features' },
+                  { name: 'Browse Professionals', path: '/workers' },
+                  { name: 'Browse Jobs', path: '/jobs' },
+                  { name: 'Verify Certificate', path: '/verify-certificate' },
+                  { name: 'Pricing Plans', path: '/pricing' }
+                ].map(item => (
+                  <li key={item.name}>
+                    <Link to={item.path} className="hover:text-primary-400 transition-colors">
+                      {item.name}
+                    </Link>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -288,35 +300,58 @@ const MainLayout = () => {
             <div>
               <h4 className="text-white font-bold mb-6">Resources</h4>
               <ul className="space-y-3 text-sm">
-                {['Blog', 'Help Center', 'Safety Guidelines', 'Community Guidelines', 'Terms of Service'].map(item => (
-                  <li key={item}><a href="#" className="hover:text-primary-400 transition-colors">{item}</a></li>
+                {[
+                  { name: 'About Us', path: '/about' },
+                  { name: 'Contact & Support', path: '/contact' },
+                  { name: 'Key Features', path: '/features' },
+                  { name: 'Worker Search', path: '/workers' },
+                  { name: 'Hire Talent', path: '/jobs' }
+                ].map(item => (
+                  <li key={item.name}>
+                    <Link to={item.path} className="hover:text-primary-400 transition-colors">
+                      {item.name}
+                    </Link>
+                  </li>
                 ))}
               </ul>
             </div>
 
             <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700">
               <h4 className="text-white font-bold mb-4">Subscribe to our newsletter</h4>
-              <p className="text-xs text-slate-400 mb-4">Get the latest jobs and updates delivered to your inbox.</p>
-              <div className="flex gap-2">
+              <p className="text-xs text-slate-400 mb-4">Get the latest jobs and updates across Kerala delivered to your inbox.</p>
+              <form 
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newsletterEmail.trim()) {
+                    toast.error('Please enter a valid email address');
+                    return;
+                  }
+                  toast.success('Thank you for subscribing to SkillConnect updates!');
+                  setNewsletterEmail('');
+                }}
+                className="flex gap-2"
+              >
                 <input 
                   type="email" 
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Email address" 
-                  className="bg-slate-900 border-slate-700 text-white text-sm rounded-lg w-full px-3 py-2 focus:ring-1 focus:ring-primary-500"
+                  className="bg-slate-900 border border-slate-700 text-white text-sm rounded-lg w-full px-3 py-2 focus:ring-1 focus:ring-primary-500 focus:outline-none"
                 />
-                <button className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-3 py-2 transition-colors">
+                <button type="submit" className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-3 py-2 transition-colors flex items-center justify-center">
                   <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                     <path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
                   </svg>
                 </button>
-              </div>
+              </form>
             </div>
           </div>
           
           <div className="pt-8 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-500">
             <p>&copy; {new Date().getFullYear()} SkillConnect Kerala. Made with ❤️ in Kerala.</p>
             <div className="flex gap-6">
-              <a href="#" className="hover:text-white transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-white transition-colors">Cookie Policy</a>
+              <Link to="/about" className="hover:text-white transition-colors">Privacy Policy</Link>
+              <Link to="/contact" className="hover:text-white transition-colors">Support & Terms</Link>
             </div>
           </div>
         </div>

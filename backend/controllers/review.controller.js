@@ -144,7 +144,7 @@ export const deleteReview = async (req, res, next) => {
       });
     }
 
-    if (review.reviewer.toString() !== req.user._id.toString()) {
+    if (review.reviewer.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(401).json({
         success: false,
         message: 'Not authorized to delete this review'

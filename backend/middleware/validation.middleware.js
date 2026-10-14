@@ -1,10 +1,14 @@
-import mongoose from 'mongoose';
-
 /**
- * Middleware to validate MongoDB ObjectId parameters
- * Prevents invalid ObjectId errors that could crash the server
+ * Middleware to validate ID parameters
+ * Prevents invalid ID errors that could crash the server
  * @param {string} paramName - The name of the route parameter to validate (default: 'id')
  */
+const isValidId = (id) => {
+  if (!id || typeof id !== 'string') return false;
+  // 24-character hex ID (MongoDB ObjectId format) or standard UUID / alphanumeric string
+  return /^[a-fA-F0-9]{24}$/.test(id) || /^[0-9a-fA-F-]{36}$/.test(id) || /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+};
+
 export const validateObjectId = (paramName = 'id') => {
   return (req, res, next) => {
     const id = req.params[paramName];
@@ -16,7 +20,7 @@ export const validateObjectId = (paramName = 'id') => {
       });
     }
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isValidId(id)) {
       return res.status(400).json({
         success: false,
         message: `Invalid ${paramName} format`
@@ -28,7 +32,7 @@ export const validateObjectId = (paramName = 'id') => {
 };
 
 /**
- * Middleware to validate multiple ObjectId parameters
+ * Middleware to validate multiple ID parameters
  * @param {Array<string>} paramNames - Array of parameter names to validate
  */
 export const validateObjectIds = (...paramNames) => {
@@ -36,7 +40,7 @@ export const validateObjectIds = (...paramNames) => {
     for (const paramName of paramNames) {
       const id = req.params[paramName];
       
-      if (id && !mongoose.Types.ObjectId.isValid(id)) {
+      if (id && !isValidId(id)) {
         return res.status(400).json({
           success: false,
           message: `Invalid ${paramName} format`
@@ -49,14 +53,14 @@ export const validateObjectIds = (...paramNames) => {
 };
 
 /**
- * Middleware to validate ObjectId in request body
+ * Middleware to validate ID in request body
  * @param {string} fieldName - The field name in req.body to validate
  */
 export const validateBodyObjectId = (fieldName) => {
   return (req, res, next) => {
     const id = req.body[fieldName];
     
-    if (id && !mongoose.Types.ObjectId.isValid(id)) {
+    if (id && !isValidId(id)) {
       return res.status(400).json({
         success: false,
         message: `Invalid ${fieldName} format`
@@ -91,7 +95,7 @@ export const sanitizePagination = (req, res, next) => {
 
 /**
  * Middleware to sanitize sort parameters
- * Prevents NoSQL injection through sort parameters
+ * Prevents injection through sort parameters
  */
 export const sanitizeSort = (req, res, next) => {
   const { sortBy } = req.query;

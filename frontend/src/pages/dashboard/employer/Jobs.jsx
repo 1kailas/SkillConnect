@@ -40,8 +40,8 @@ const Jobs = () => {
 
   const stats = [
     { label: 'Total Jobs', value: jobs.length, color: 'text-primary-600', bgColor: 'bg-primary-50' },
-    { label: 'Active', value: jobs.filter(j => j.status === 'active').length, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
-    { label: 'Total Applicants', value: jobs.reduce((sum, j) => sum + j.applicants, 0), color: 'text-purple-600', bgColor: 'bg-purple-50' },
+    { label: 'Active', value: jobs.filter(j => j.status === 'open' || j.status === 'active' || j.status === 'in-progress').length, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
+    { label: 'Total Applicants', value: jobs.reduce((sum, j) => sum + (Array.isArray(j.applicants) ? j.applicants.length : (Number(j.applicants) || 0)), 0), color: 'text-purple-600', bgColor: 'bg-purple-50' },
   ];
 
   const statusConfig = {
@@ -99,7 +99,7 @@ const Jobs = () => {
           <h1 className="text-2xl md:text-3xl font-heading font-bold text-slate-900">Manage Jobs</h1>
           <p className="text-slate-600 mt-1">View and manage all your job postings</p>
         </div>
-        <Link to="/employer/jobs/create" className="btn btn-primary w-full sm:w-auto">
+        <Link to="/dashboard/employer/jobs/create" className="btn btn-primary w-full sm:w-auto">
           <FiPlus /> Post New Job
         </Link>
       </div>

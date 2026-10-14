@@ -61,29 +61,39 @@ export const getChat = async (req, res, next) => {
 // @access  Private
 export const createChat = async (req, res, next) => {
   try {
-    const { participantId, jobId } = req.body;
+    const { participantId, jobId, initialMessage } = req.body;
 
     // Check if chat already exists
-    const existingChat = await Chat.findOne({
+    let chat = await Chat.findOne({
       participants: { $all: [req.user._id, participantId] },
-      job: jobId
+      ...(jobId ? { job: jobId } : {})
     });
 
-    if (existingChat) {
-      return res.status(200).json({
-        success: true,
-        data: existingChat
+    if (!chat) {
+      chat = await Chat.create({
+        participants: [req.user._id, participantId],
+        job: jobId || null
       });
     }
 
-    const chat = await Chat.create({
-      participants: [req.user._id, participantId],
-      job: jobId
-    });
+    if (initialMessage && initialMessage.trim()) {
+      await Message.create({
+        chat: chat._id,
+        sender: req.user._id,
+        text: initialMessage.trim()
+      });
+
+      chat.lastMessage = {
+        text: initialMessage.trim(),
+        sender: req.user._id,
+        timestamp: new Date()
+      };
+      await chat.save();
+    }
 
     await chat.populate('participants', 'name avatar role');
 
-    res.status(201).json({
+    res.status(200).json({
       success: true,
       data: chat
     });

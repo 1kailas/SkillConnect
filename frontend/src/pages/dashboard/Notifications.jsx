@@ -36,6 +36,7 @@ const Notifications = () => {
         return {
           ...n,
           id: n._id,
+          read: n.isRead !== undefined ? n.isRead : (n.read || false),
           icon: iconConfig.icon,
           color: iconConfig.color,
           bgColor: iconConfig.bgColor,

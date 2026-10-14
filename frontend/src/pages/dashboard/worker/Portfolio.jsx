@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 
 const Portfolio = () => {
   const [showAddModal, setShowAddModal] = useState(false);
+  const [previewItem, setPreviewItem] = useState(null);
   const [portfolio, setPortfolio] = useState([
     { id: 1, title: 'Home Electrical Wiring - Villa Project', description: 'Complete electrical installation for 3BHK villa including smart home integration', date: 'Dec 2023', category: 'Residential', images: ['https://images.unsplash.com/photo-1621905251918-48416bd8575a?w=400'], client: 'Mr. Ramesh Kumar' },
     { id: 2, title: 'Commercial Office Setup', description: 'Electrical setup for 5000 sq ft office space with backup power system', date: 'Oct 2023', category: 'Commercial', images: ['https://images.unsplash.com/photo-1497366216548-37526070297c?w=400'], client: 'Tech Solutions Pvt Ltd' },
@@ -14,6 +15,14 @@ const Portfolio = () => {
     { id: 6, title: 'Restaurant Kitchen Setup', description: 'Commercial kitchen electrical setup with safety systems', date: 'Feb 2023', category: 'Commercial', images: ['https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=400'], client: 'Spice Garden Restaurant' },
   ]);
 
+  const [newProject, setNewProject] = useState({
+    title: '',
+    description: '',
+    category: 'Residential',
+    date: 'Jan 2024',
+    client: ''
+  });
+
   const categories = ['All', 'Residential', 'Commercial', 'Industrial', 'Renewable Energy'];
   const [selectedCategory, setSelectedCategory] = useState('All');
 
@@ -21,9 +30,31 @@ const Portfolio = () => {
     ? portfolio 
     : portfolio.filter(item => item.category === selectedCategory);
 
+  const handleDeleteItem = (id) => {
+    if (window.confirm('Are you sure you want to remove this project from your portfolio?')) {
+      setPortfolio(prev => prev.filter(item => item.id !== id));
+      toast.success('Project removed from portfolio');
+    }
+  };
+
   const handleAdd = (e) => {
     e.preventDefault();
+    if (!newProject.title.trim()) {
+      toast.error('Please enter a project title');
+      return;
+    }
+    const created = {
+      id: Date.now(),
+      title: newProject.title,
+      description: newProject.description,
+      category: newProject.category || 'Residential',
+      date: newProject.date || 'Recent',
+      client: newProject.client || 'Private Client',
+      images: ['https://images.unsplash.com/photo-1581092160562-40aa08e78837?w=400']
+    };
+    setPortfolio(prev => [created, ...prev]);
     toast.success('Portfolio item added successfully!');
+    setNewProject({ title: '', description: '', category: 'Residential', date: 'Jan 2024', client: '' });
     setShowAddModal(false);
   };
 
@@ -87,12 +118,49 @@ const Portfolio = () => {
                 <p><span className="font-medium">Date:</span> {item.date}</p>
               </div>
               <div className="flex gap-2">
-                <button className="btn btn-outline flex-1 text-sm"><FiExternalLink /> View Details</button>
-                <button className="btn btn-outline text-sm"><FiEdit2 /></button>
-                <button className="btn btn-outline text-rose-600 hover:text-rose-700 hover:border-rose-600 text-sm"><FiTrash2 /></button>
+                <button 
+                  onClick={() => setPreviewItem(item)} 
+                  className="btn btn-outline flex-1 text-sm flex items-center justify-center gap-1"
+                >
+                  <FiExternalLink /> View Details
+                </button>
+                <button 
+                  onClick={() => handleDeleteItem(item.id)}
+                  className="btn btn-outline text-rose-600 hover:text-rose-700 hover:border-rose-600 text-sm px-3"
+                  title="Remove Project"
+                >
+                  <FiTrash2 />
+                </button>
               </div>
             </motion.div>
           ))}
+        </div>
+      )}
+
+      {/* Details Preview Modal */}
+      {previewItem && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 overflow-y-auto backdrop-blur-xs">
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-2xl p-6 max-w-xl w-full my-8 shadow-2xl">
+            <div className="relative h-64 bg-slate-200 rounded-xl overflow-hidden mb-4">
+              <img src={previewItem.images[0]} alt={previewItem.title} className="w-full h-full object-cover" />
+              <span className="absolute top-3 right-3 badge bg-white/90 backdrop-blur text-slate-800 font-semibold">{previewItem.category}</span>
+            </div>
+            <h2 className="text-2xl font-heading font-bold text-slate-900 mb-2">{previewItem.title}</h2>
+            <p className="text-slate-600 mb-4 text-sm leading-relaxed">{previewItem.description}</p>
+            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl text-sm mb-6">
+              <div>
+                <p className="text-slate-400 text-xs">Client</p>
+                <p className="font-semibold text-slate-800">{previewItem.client}</p>
+              </div>
+              <div>
+                <p className="text-slate-400 text-xs">Completion Date</p>
+                <p className="font-semibold text-slate-800">{previewItem.date}</p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button onClick={() => setPreviewItem(null)} className="btn btn-secondary px-6">Close</button>
+            </div>
+          </motion.div>
         </div>
       )}
 
@@ -103,17 +171,35 @@ const Portfolio = () => {
             <form onSubmit={handleAdd} className="space-y-4">
               <div>
                 <label className="label">Project Title *</label>
-                <input type="text" className="input" placeholder="e.g., Home Electrical Wiring" required />
+                <input 
+                  type="text" 
+                  className="input" 
+                  value={newProject.title}
+                  onChange={(e) => setNewProject({ ...newProject, title: e.target.value })}
+                  placeholder="e.g., Home Electrical Wiring" 
+                  required 
+                />
               </div>
               <div>
                 <label className="label">Description *</label>
-                <textarea className="input" rows="3" placeholder="Describe your project..." required></textarea>
+                <textarea 
+                  className="input" 
+                  rows="3" 
+                  value={newProject.description}
+                  onChange={(e) => setNewProject({ ...newProject, description: e.target.value })}
+                  placeholder="Describe your project..." 
+                  required
+                ></textarea>
               </div>
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
                   <label className="label">Category *</label>
-                  <select className="input" required>
-                    <option value="">Select category</option>
+                  <select 
+                    className="input"
+                    value={newProject.category}
+                    onChange={(e) => setNewProject({ ...newProject, category: e.target.value })}
+                    required
+                  >
                     <option value="Residential">Residential</option>
                     <option value="Commercial">Commercial</option>
                     <option value="Industrial">Industrial</option>
@@ -122,23 +208,27 @@ const Portfolio = () => {
                 </div>
                 <div>
                   <label className="label">Completion Date *</label>
-                  <input type="date" className="input" required />
+                  <input 
+                    type="text" 
+                    className="input"
+                    value={newProject.date}
+                    onChange={(e) => setNewProject({ ...newProject, date: e.target.value })}
+                    placeholder="e.g. Nov 2024"
+                    required 
+                  />
                 </div>
               </div>
               <div>
                 <label className="label">Client Name</label>
-                <input type="text" className="input" placeholder="Optional" />
+                <input 
+                  type="text" 
+                  className="input"
+                  value={newProject.client}
+                  onChange={(e) => setNewProject({ ...newProject, client: e.target.value })}
+                  placeholder="e.g. Modern Builders, Kochi" 
+                />
               </div>
-              <div>
-                <label className="label">Upload Images *</label>
-                <div className="border-2 border-dashed border-slate-300 rounded-lg p-6 text-center hover:border-primary-400 transition cursor-pointer">
-                  <FiImage className="w-8 h-8 mx-auto text-slate-400 mb-2" />
-                  <p className="text-sm text-slate-600">Click to upload or drag and drop</p>
-                  <p className="text-xs text-slate-500 mt-1">JPG, PNG (Max 5 images, 2MB each)</p>
-                  <input type="file" className="hidden" accept="image/*" multiple required />
-                </div>
-              </div>
-              <div className="flex gap-3">
+              <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowAddModal(false)} className="btn btn-outline flex-1">Cancel</button>
                 <button type="submit" className="btn btn-primary flex-1">Add Project</button>
               </div>

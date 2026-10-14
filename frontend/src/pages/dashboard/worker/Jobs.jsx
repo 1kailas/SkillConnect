@@ -68,7 +68,10 @@ const Jobs = () => {
   };
 
   const hasApplied = (job) => {
-    return job.applicants?.some(app => app.worker === user?._id);
+    return job.applicants?.some(app => {
+      const wId = typeof app.worker === 'object' && app.worker !== null ? app.worker._id : app.worker;
+      return String(wId) === String(user?._id);
+    });
   };
 
   const stats = [

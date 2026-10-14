@@ -35,10 +35,15 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Clear auth storage and redirect to login
+    const isAuthRequest = error.config?.url?.includes('/auth/login') || error.config?.url?.includes('/auth/register');
+    const isAuthPage = typeof window !== 'undefined' && window.location.pathname.startsWith('/auth');
+
+    if (error.response?.status === 401 && !isAuthRequest) {
+      // Clear auth storage and redirect to login only if on a protected route
       localStorage.removeItem('auth-storage');
-      window.location.href = '/auth/login';
+      if (!isAuthPage) {
+        window.location.href = '/auth/login';
+      }
     }
     return Promise.reject(error);
   }

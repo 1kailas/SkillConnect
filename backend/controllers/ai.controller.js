@@ -328,7 +328,7 @@ export const getHealth = async (req, res, next) => {
       success: true,
       data: {
         configured: isConfigured,
-        model: 'llama-3.3-70b-versatile',
+        model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
         provider: 'Groq',
         features: [
           'Job Recommendations',

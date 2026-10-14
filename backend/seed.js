@@ -1,347 +1,678 @@
 /**
- * SkillConnect — Comprehensive Seed Script
+ * SkillConnect Kerala — SQLite Seed Script
  * 
- * Creates realistic test data:
- * - 1 Admin account
- * - 3 Workers with skills, certificates, profiles
- * - 2 Employers with company profiles
- * - 5 Jobs posted by employers
- * - Job applications from workers
- * - Reviews between users
- * - Notifications
+ * Populates realistic demo data into SQLite database:
+ * - Admin, Workers, Employers, Test Users
+ * - Credentials matching README & Test Suite
+ * - Kerala cities (Kochi, Trivandrum, Kozhikode, Kottayam, Thrissur, Alappuzha)
+ * - Skills, Verified Certificates, Portfolios
+ * - Jobs across diverse categories
+ * - Applications, Reviews, Notifications, and Chat Messages
  * 
  * Usage: node seed.js
  */
 
 import dotenv from 'dotenv';
-import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { connectDB, closeDB, getDB } from './database/sqlite.js';
 import User from './models/User.model.js';
 import Worker from './models/Worker.model.js';
 import Employer from './models/Employer.model.js';
 import Job from './models/Job.model.js';
 import Review from './models/Review.model.js';
 import Notification from './models/Notification.model.js';
+import { Chat, Message } from './models/Chat.model.js';
 
 dotenv.config();
 
-// All seeded records use emails ending with @skillconnect-test.com so unseed can target them
-const SEED_EMAIL_DOMAIN = 'skillconnect-test.com';
-
 const hashPassword = async (password) => {
-    const salt = await bcrypt.genSalt(10);
-    return bcrypt.hash(password, salt);
+  const salt = await bcrypt.genSalt(10);
+  return bcrypt.hash(password, salt);
 };
 
-const seed = async () => {
-    try {
-        await mongoose.connect(process.env.MONGODB_URI);
-        console.log('✅ Connected to MongoDB\n');
+export const seed = async () => {
+  try {
+    await connectDB();
+    const db = getDB();
 
-        // Check if seed data already exists
-        const existing = await User.findOne({ email: { $regex: `@${SEED_EMAIL_DOMAIN}$` } });
-        if (existing) {
-            console.log('⚠️  Seed data already exists. Run `node unseed.js` first to remove it.');
-            await mongoose.connection.close();
-            process.exit(0);
+    console.log('🌱 Clearing existing tables for a fresh seed...');
+    db.exec(`
+      DELETE FROM messages;
+      DELETE FROM chats;
+      DELETE FROM notifications;
+      DELETE FROM reviews;
+      DELETE FROM jobs;
+      DELETE FROM users;
+    `);
+
+    console.log('Creating Admin...');
+    const adminPw = await hashPassword('Admin@1234');
+    const admin = await User.create({
+      name: 'Admin User',
+      email: 'admin@skillconnect-test.com',
+      phone: '9000000001',
+      password: adminPw,
+      role: 'admin',
+      isVerified: true,
+      isActive: true,
+      avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80'
+    });
+
+    console.log('Creating Workers...');
+    const workerPw = await hashPassword('password');
+    const testPw = await hashPassword('Test@1234');
+
+    // Kailas (Worker credential from README)
+    const workerKailas = await Worker.create({
+      name: 'Kailas N',
+      email: 'kailas62827@gmail.com',
+      phone: '9876543210',
+      password: workerPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'Electrician',
+      skills: [
+        { name: 'Residential Wiring', level: 'advanced', proofType: 'certificate', verified: true, yearsOfExperience: 6 },
+        { name: 'Solar Inverter Setup', level: 'advanced', proofType: 'certificate', verified: true, yearsOfExperience: 4 },
+        { name: 'Industrial Panel Board', level: 'intermediate', proofType: 'project', verified: false, yearsOfExperience: 3 }
+      ],
+      experience: 6,
+      bio: 'Licensed Senior Electrician with 6+ years of expertise in full house wiring, smart switches, and solar power installations across Kottayam and Ernakulam.',
+      location: {
+        type: 'Point',
+        coordinates: [76.5222, 9.5916],
+        address: 'Kanjikuzhy',
+        city: 'Kottayam',
+        state: 'Kerala',
+        pincode: '686004'
+      },
+      hourlyRate: 550,
+      languages: ['Malayalam', 'English', 'Tamil'],
+      availability: { status: 'available' },
+      rating: { average: 4.9, count: 18 },
+      completedJobs: 42,
+      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+      certificates: [
+        {
+          title: 'Kerala State Electrical Inspectorate Wireman Permit',
+          issuer: 'Kerala Electrical Inspectorate Department',
+          issueDate: new Date('2020-04-10'),
+          certificateId: 'KEI-2020-9481',
+          fileUrl: '/uploads/wireman_license.pdf',
+          isVerified: true,
+          verifiedAt: new Date()
+        },
+        {
+          title: 'Solar PV Installation Specialist Certification',
+          issuer: 'ANERT Kerala',
+          issueDate: new Date('2022-08-15'),
+          certificateId: 'ANERT-SPV-4421',
+          fileUrl: '/uploads/solar_cert.pdf',
+          isVerified: false
         }
-
-        // ─── ADMIN ───
-        // Admin doesn't have a discriminator model, so insert directly into the collection
-        console.log('Creating admin...');
-        const hashedPw = await hashPassword('Admin@1234');
-        const adminResult = await User.collection.insertOne({
-            name: 'Admin User',
-            email: `admin@${SEED_EMAIL_DOMAIN}`,
-            phone: '9000000001',
-            password: hashedPw,
-            role: 'admin',
-            isVerified: true,
-            isActive: true,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-        });
-        const adminId = adminResult.insertedId;
-
-        // ─── WORKERS ───
-        console.log('Creating workers...');
-        const worker1 = await Worker.create({
-            name: 'Anoop Krishnan',
-            email: `anoop@${SEED_EMAIL_DOMAIN}`,
-            phone: '9000000010',
-            password: 'Test@1234',
-            role: 'worker',
-            isVerified: true,
-            isActive: true,
-            profession: 'Electrician',
-            skills: [
-                { name: 'Wiring', level: 'advanced', proofType: 'certificate', verified: true },
-                { name: 'Panel Installation', level: 'intermediate', proofType: 'certificate', verified: false },
-                { name: 'Solar Panel Setup', level: 'beginner' },
-            ],
-            experience: 5,
-            bio: 'Licensed electrician with 5+ years of experience in residential and commercial wiring, panel installation, and solar systems.',
-            location: { address: 'MG Road, Ernakulam', city: 'Kochi', state: 'Kerala', pincode: '682011' },
-            hourlyRate: 600,
-            languages: ['English', 'Malayalam', 'Hindi'],
-            availability: { status: 'available' },
-        });
-
-        const worker2 = await Worker.create({
-            name: 'Deepa Menon',
-            email: `deepa@${SEED_EMAIL_DOMAIN}`,
-            phone: '9000000011',
-            password: 'Test@1234',
-            role: 'worker',
-            isVerified: true,
-            isActive: true,
-            profession: 'Plumber',
-            skills: [
-                { name: 'Pipe Fitting', level: 'advanced', proofType: 'certificate', verified: true },
-                { name: 'Water Heater Installation', level: 'advanced' },
-                { name: 'Drainage Systems', level: 'intermediate' },
-            ],
-            experience: 8,
-            bio: 'Expert plumber specializing in residential plumbing, water heater installation, and drainage systems.',
-            location: { address: 'Pattom', city: 'Trivandrum', state: 'Kerala', pincode: '695004' },
-            hourlyRate: 500,
-            languages: ['English', 'Malayalam'],
-            availability: { status: 'available' },
-        });
-
-        const worker3 = await Worker.create({
-            name: 'Vineeth Kumar',
-            email: `vineeth@${SEED_EMAIL_DOMAIN}`,
-            phone: '9000000012',
-            password: 'Test@1234',
-            role: 'worker',
-            isVerified: false,
-            isActive: true,
-            profession: 'Carpenter',
-            skills: [
-                { name: 'Furniture Making', level: 'advanced', proofType: 'project' },
-                { name: 'Wood Carving', level: 'intermediate' },
-                { name: 'Interior Woodwork', level: 'advanced' },
-            ],
-            experience: 12,
-            bio: 'Master carpenter with over a decade of experience creating custom furniture and interior woodwork.',
-            location: { address: 'Calicut Road', city: 'Kozhikode', state: 'Kerala', pincode: '673001' },
-            hourlyRate: 700,
-            languages: ['English', 'Malayalam'],
-            availability: { status: 'available' },
-        });
-
-        // ─── EMPLOYERS ───
-        console.log('Creating employers...');
-        const employer1 = await Employer.create({
-            name: 'Ravi Nambiar',
-            email: `ravi@${SEED_EMAIL_DOMAIN}`,
-            phone: '9000000020',
-            password: 'Test@1234',
-            role: 'employer',
-            isVerified: true,
-            isActive: true,
-            companyName: 'Kerala Home Builders Pvt Ltd',
-            companyType: 'company',
-            description: 'Leading construction and home renovation company in Kerala with 15+ years of experience.',
-            location: { address: 'Technopark', city: 'Trivandrum', state: 'Kerala', pincode: '695581' },
-        });
-
-        const employer2 = await Employer.create({
-            name: 'Priya Varma',
-            email: `priya@${SEED_EMAIL_DOMAIN}`,
-            phone: '9000000021',
-            password: 'Test@1234',
-            role: 'employer',
-            isVerified: true,
-            isActive: true,
-            companyName: 'GreenBuild Solutions',
-            companyType: 'contractor',
-            description: 'Eco-friendly construction and renovation contractor specializing in sustainable building practices.',
-            location: { address: 'Infopark', city: 'Kochi', state: 'Kerala', pincode: '682042' },
-        });
-
-        // ─── JOBS ───
-        console.log('Creating jobs...');
-        const job1 = await Job.create({
-            title: 'Electrical Wiring for New House',
-            description: 'Complete electrical wiring needed for a new 3BHK house in Trivandrum. Includes all rooms, kitchen, and outdoor lighting. Must follow Kerala State Electricity Board standards.',
-            employer: employer1._id,
-            category: 'electrical',
-            jobType: 'contract',
-            location: { type: 'Point', coordinates: [76.9366, 8.5241], address: 'Kazhakkoottam', city: 'Trivandrum', state: 'Kerala', pincode: '695582' },
-            salary: { type: 'fixed', amount: 45000 },
-            skills: ['Wiring', 'Panel Installation'],
-            requirements: { experience: 3 },
-            status: 'open',
-        });
-
-        const job2 = await Job.create({
-            title: 'Kitchen Plumbing Renovation',
-            description: 'Complete kitchen plumbing renovation for a commercial restaurant. Includes new pipe fitting, water heater installation, and drainage setup.',
-            employer: employer1._id,
-            category: 'plumbing',
-            jobType: 'contract',
-            location: { type: 'Point', coordinates: [76.2673, 9.9312], address: 'MG Road', city: 'Kochi', state: 'Kerala', pincode: '682011' },
-            salary: { type: 'fixed', amount: 30000 },
-            skills: ['Pipe Fitting', 'Drainage Systems'],
-            requirements: { experience: 5 },
-            status: 'open',
-        });
-
-        const job3 = await Job.create({
-            title: 'Custom Furniture for Office',
-            description: 'Need custom wooden furniture for a new office space. 10 desks, 2 conference tables, and reception counter. Premium teak wood preferred.',
-            employer: employer2._id,
-            category: 'carpentry',
-            jobType: 'contract',
-            location: { type: 'Point', coordinates: [76.3534, 10.0159], address: 'Infopark', city: 'Kochi', state: 'Kerala', pincode: '682042' },
-            salary: { type: 'fixed', min: 80000, max: 120000 },
-            skills: ['Furniture Making', 'Interior Woodwork'],
-            requirements: { experience: 8 },
-            status: 'open',
-        });
-
-        const job4 = await Job.create({
-            title: 'Ongoing Maintenance Electrician',
-            description: 'Looking for a reliable electrician for monthly maintenance of office electrical systems. Includes regular inspections and emergency repairs.',
-            employer: employer2._id,
-            category: 'electrical',
-            jobType: 'part-time',
-            location: { type: 'Point', coordinates: [76.3534, 10.0159], address: 'Infopark', city: 'Kochi', state: 'Kerala', pincode: '682042' },
-            salary: { type: 'hourly', amount: 600 },
-            skills: ['Wiring', 'Panel Installation'],
-            requirements: { experience: 2 },
-            status: 'open',
-        });
-
-        const job5 = await Job.create({
-            title: 'House Painting - 4BHK Villa',
-            description: 'Interior and exterior painting for a 4BHK villa. Total area approximately 3000 sq ft. Owner will provide paint; need experienced painters.',
-            employer: employer1._id,
-            category: 'painting',
-            jobType: 'temporary',
-            location: { type: 'Point', coordinates: [76.9553, 8.5348], address: 'Peroorkada', city: 'Trivandrum', state: 'Kerala', pincode: '695005' },
-            salary: { type: 'fixed', min: 35000, max: 50000 },
-            skills: ['Interior Painting', 'Exterior Painting'],
-            requirements: { experience: 2 },
-            status: 'open',
-        });
-
-        // ─── APPLICATIONS ───
-        console.log('Creating applications...');
-        // Worker 1 applies to electrical jobs
-        job1.applicants.push({
-            worker: worker1._id,
-            coverLetter: 'I have 5+ years of experience in residential wiring and hold a valid electrical license. I can complete this job within 2 weeks.',
-            status: 'pending',
-            appliedAt: new Date(),
-        });
-        await job1.save();
-
-        job4.applicants.push({
-            worker: worker1._id,
-            coverLetter: 'I am available for monthly maintenance work and have experience with commercial electrical systems.',
-            status: 'pending',
-            appliedAt: new Date(),
-        });
-        await job4.save();
-
-        // Worker 2 applies to plumbing job
-        job2.applicants.push({
-            worker: worker2._id,
-            coverLetter: 'With 8 years of plumbing experience, I specialize in commercial kitchen plumbing installations.',
-            status: 'hired',
-            appliedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3 days ago
-        });
-        await job2.save();
-
-        // Worker 3 applies to carpentry job
-        job3.applicants.push({
-            worker: worker3._id,
-            coverLetter: 'I have 12 years of woodworking experience and can deliver custom furniture that meets your exact specifications.',
-            status: 'pending',
-            appliedAt: new Date(),
-        });
-        await job3.save();
-
-        // ─── REVIEWS ───
-        console.log('Creating reviews...');
-        await Review.create({
-            reviewer: employer1._id,
-            reviewee: worker2._id,
-            job: job2._id,
-            rating: 5,
-            comment: 'Excellent work on the kitchen plumbing. Very professional and completed on time. Highly recommended!',
-            categories: { quality: 5, punctuality: 5, communication: 4, professionalism: 5 },
-        });
-
-        await Review.create({
-            reviewer: worker2._id,
-            reviewee: employer1._id,
-            job: job2._id,
-            rating: 4,
-            comment: 'Good employer. Clear requirements and timely payment. Would work with again.',
-            categories: { quality: 4, punctuality: 4, communication: 4, professionalism: 5 },
-        });
-
-        // ─── NOTIFICATIONS ───
-        console.log('Creating notifications...');
-        await Notification.create({
-            recipient: worker1._id,
-            type: 'job_application',
-            title: 'Application Submitted',
-            message: `Your application for "${job1.title}" has been submitted successfully.`,
-            relatedId: job1._id,
-            relatedModel: 'Job',
-        });
-
-        await Notification.create({
-            recipient: worker2._id,
-            type: 'job_hired',
-            title: 'You\'ve Been Hired!',
-            message: `Congratulations! You've been hired for "${job2.title}".`,
-            relatedId: job2._id,
-            relatedModel: 'Job',
-        });
-
-        await Notification.create({
-            recipient: employer1._id,
-            type: 'new_review',
-            title: 'New Review Received',
-            message: 'Deepa Menon left a review for your job.',
-            relatedId: job2._id,
-            relatedModel: 'Review',
-        });
-
-        // ─── SUMMARY ───
-        console.log('\n' + '═'.repeat(50));
-        console.log('  ✅ SEED DATA CREATED SUCCESSFULLY');
-        console.log('═'.repeat(50));
-        console.log('\n📋 Test Credentials (password for all: Test@1234)\n');
-        console.log('  👑 Admin:');
-        console.log(`     admin@${SEED_EMAIL_DOMAIN}`);
-        console.log('\n  👷 Workers:');
-        console.log(`     anoop@${SEED_EMAIL_DOMAIN}    (Electrician)`);
-        console.log(`     deepa@${SEED_EMAIL_DOMAIN}    (Plumber)`);
-        console.log(`     vineeth@${SEED_EMAIL_DOMAIN}  (Carpenter)`);
-        console.log('\n  🏢 Employers:');
-        console.log(`     ravi@${SEED_EMAIL_DOMAIN}     (Kerala Home Builders)`);
-        console.log(`     priya@${SEED_EMAIL_DOMAIN}    (GreenBuild Solutions)`);
-        console.log('\n  📊 Data Created:');
-        console.log('     5 Jobs, 4 Applications, 2 Reviews, 3 Notifications');
-        console.log('\n  🗑️  To remove all test data: node unseed.js\n');
-
-        await mongoose.connection.close();
-        process.exit(0);
-    } catch (error) {
-        console.error('❌ Seed error:', error.message);
-        if (error.code === 11000) {
-            console.error('   A duplicate record was found. Run `node unseed.js` first.');
+      ],
+      portfolio: [
+        {
+          title: 'Complete 4BHK Villa Smart Wiring',
+          description: 'Automated touch panel controls, underground cable laying, and 5kW hybrid solar grid backup.',
+          imageUrl: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=500&auto=format&fit=crop&q=80',
+          projectDate: new Date('2024-02-10')
         }
-        await mongoose.connection.close();
-        process.exit(1);
-    }
+      ]
+    });
+
+    // Anoop Krishnan (Worker)
+    const workerAnoop = await Worker.create({
+      name: 'Anoop Krishnan',
+      email: 'anoop@skillconnect-test.com',
+      phone: '9000000010',
+      password: testPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'Electrician',
+      skills: [
+        { name: 'Wiring', level: 'advanced', proofType: 'certificate', verified: true },
+        { name: 'Panel Installation', level: 'intermediate', proofType: 'certificate', verified: true },
+        { name: 'Solar Panel Setup', level: 'beginner' }
+      ],
+      experience: 5,
+      bio: 'Certified electrician specializing in modern residential wiring, LED lighting, and commercial panel board installation.',
+      location: {
+        type: 'Point',
+        coordinates: [76.2673, 9.9312],
+        address: 'MG Road, Ernakulam',
+        city: 'Kochi',
+        state: 'Kerala',
+        pincode: '682011'
+      },
+      hourlyRate: 600,
+      languages: ['Malayalam', 'English', 'Hindi'],
+      availability: { status: 'available' },
+      rating: { average: 4.8, count: 14 },
+      completedJobs: 29,
+      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Deepa Menon (Plumber)
+    const workerDeepa = await Worker.create({
+      name: 'Deepa Menon',
+      email: 'deepa@skillconnect-test.com',
+      phone: '9000000011',
+      password: testPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'Plumber',
+      skills: [
+        { name: 'Pipe Fitting', level: 'advanced', proofType: 'certificate', verified: true },
+        { name: 'Water Heater Installation', level: 'advanced', proofType: 'certificate', verified: true },
+        { name: 'Drainage Systems', level: 'intermediate' }
+      ],
+      experience: 8,
+      bio: 'Master plumber with 8+ years experience in bathroom renovations, concealed piping, pressure pumps, and solar water heaters.',
+      location: {
+        type: 'Point',
+        coordinates: [76.9366, 8.5241],
+        address: 'Pattom',
+        city: 'Trivandrum',
+        state: 'Kerala',
+        pincode: '695004'
+      },
+      hourlyRate: 500,
+      languages: ['Malayalam', 'English'],
+      availability: { status: 'available' },
+      rating: { average: 4.9, count: 22 },
+      completedJobs: 56,
+      avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Vineeth Kumar (Carpenter)
+    const workerVineeth = await Worker.create({
+      name: 'Vineeth Kumar',
+      email: 'vineeth@skillconnect-test.com',
+      phone: '9000000012',
+      password: testPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'Carpenter',
+      skills: [
+        { name: 'Furniture Making', level: 'advanced', proofType: 'project', verified: true },
+        { name: 'Interior Woodwork', level: 'advanced', proofType: 'project', verified: true },
+        { name: 'Wood Carving', level: 'intermediate' }
+      ],
+      experience: 12,
+      bio: 'Master carpenter specializing in solid teak wood furniture, modular kitchen cabinets, and traditional Kerala architectural woodwork.',
+      location: {
+        type: 'Point',
+        coordinates: [75.7804, 11.2588],
+        address: 'Mavoor Road',
+        city: 'Kozhikode',
+        state: 'Kerala',
+        pincode: '673001'
+      },
+      hourlyRate: 700,
+      languages: ['Malayalam', 'English'],
+      availability: { status: 'available' },
+      rating: { average: 4.7, count: 19 },
+      completedJobs: 38,
+      avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Sreejith Nair (Painter)
+    const workerSreejith = await Worker.create({
+      name: 'Sreejith Nair',
+      email: 'sreejith@skillconnect-test.com',
+      phone: '9000000013',
+      password: testPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'Painter',
+      skills: [
+        { name: 'Interior Painting', level: 'advanced', proofType: 'certificate', verified: true },
+        { name: 'Exterior Weatherproof Coating', level: 'advanced' },
+        { name: 'Texture & Stencil Design', level: 'intermediate' }
+      ],
+      experience: 7,
+      bio: 'Asian Paints trained professional painter specialized in moisture-resistant exterior coatings and premium luxury interior finishes.',
+      location: {
+        type: 'Point',
+        coordinates: [76.5222, 9.5916],
+        address: 'Baker Junction',
+        city: 'Kottayam',
+        state: 'Kerala',
+        pincode: '686001'
+      },
+      hourlyRate: 450,
+      languages: ['Malayalam', 'Tamil'],
+      availability: { status: 'available' },
+      rating: { average: 4.8, count: 15 },
+      completedJobs: 31,
+      avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Rahul Raj (AC Technician)
+    const workerRahul = await Worker.create({
+      name: 'Rahul Raj',
+      email: 'rahul@skillconnect-test.com',
+      phone: '9000000014',
+      password: testPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'AC Technician',
+      skills: [
+        { name: 'Split AC Installation', level: 'advanced', proofType: 'certificate', verified: true },
+        { name: 'Inverter AC Diagnostics', level: 'advanced' },
+        { name: 'Refrigerant Gas Charging', level: 'advanced' }
+      ],
+      experience: 5,
+      bio: 'Certified HVAC & refrigeration technician for Daikin, Voltas, and LG air conditioners. Quick emergency breakdown response.',
+      location: {
+        type: 'Point',
+        coordinates: [76.2144, 10.5276],
+        address: 'Round North',
+        city: 'Thrissur',
+        state: 'Kerala',
+        pincode: '680001'
+      },
+      hourlyRate: 500,
+      languages: ['Malayalam', 'English', 'Hindi'],
+      availability: { status: 'available' },
+      rating: { average: 4.85, count: 24 },
+      completedJobs: 65,
+      avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80'
+    });
+
+    console.log('Creating Employers...');
+    // Kailas Employer (From README credentials: 00kailas000@gmail.com / password)
+    const employerKailas = await Employer.create({
+      name: 'Kailas Employer',
+      email: '00kailas000@gmail.com',
+      phone: '9847001122',
+      password: workerPw,
+      role: 'employer',
+      isVerified: true,
+      isActive: true,
+      companyName: 'Travancore Homes & Living',
+      companyType: 'company',
+      description: 'Premium residential builder and renovation contractor delivering modern eco-friendly villas across Central Kerala.',
+      website: 'https://travancorehomes.in',
+      location: {
+        type: 'Point',
+        coordinates: [76.5222, 9.5916],
+        address: 'MC Road',
+        city: 'Kottayam',
+        state: 'Kerala',
+        pincode: '686002'
+      },
+      rating: { average: 4.9, count: 12 },
+      jobsPosted: 4,
+      avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Ravi Nambiar (Kerala Home Builders)
+    const employerRavi = await Employer.create({
+      name: 'Ravi Nambiar',
+      email: 'ravi@skillconnect-test.com',
+      phone: '9000000020',
+      password: testPw,
+      role: 'employer',
+      isVerified: true,
+      isActive: true,
+      companyName: 'Kerala Home Builders Pvt Ltd',
+      companyType: 'company',
+      description: 'Award-winning construction and home renovation company in Kerala with 15+ years of trusted engineering excellence.',
+      website: 'https://keralahomebuilders.com',
+      location: {
+        type: 'Point',
+        coordinates: [76.9366, 8.5241],
+        address: 'Technopark Phase 3',
+        city: 'Trivandrum',
+        state: 'Kerala',
+        pincode: '695581'
+      },
+      rating: { average: 4.8, count: 16 },
+      jobsPosted: 5,
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Priya Varma (GreenBuild Solutions)
+    const employerPriya = await Employer.create({
+      name: 'Priya Varma',
+      email: 'priya@skillconnect-test.com',
+      phone: '9000000021',
+      password: testPw,
+      role: 'employer',
+      isVerified: true,
+      isActive: true,
+      companyName: 'GreenBuild Solutions',
+      companyType: 'contractor',
+      description: 'Sustainable architecture, commercial interiors, and energy-efficient building engineering headquartered in Kochi.',
+      website: 'https://greenbuildkerala.com',
+      location: {
+        type: 'Point',
+        coordinates: [76.3534, 10.0159],
+        address: 'Infopark Expressway',
+        city: 'Kochi',
+        state: 'Kerala',
+        pincode: '682042'
+      },
+      rating: { average: 4.9, count: 10 },
+      jobsPosted: 3,
+      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'
+    });
+
+    // Test User (from README: test@example.com / password123)
+    const testUserPw = await hashPassword('password123');
+    await User.create({
+      name: 'Test Regular User',
+      email: 'test@example.com',
+      phone: '9895000001',
+      password: testUserPw,
+      role: 'worker',
+      isVerified: true,
+      isActive: true,
+      profession: 'Painter',
+      experience: 3,
+      location: { city: 'Kochi', state: 'Kerala' },
+      hourlyRate: 400
+    });
+
+    console.log('Creating Jobs...');
+    const job1 = await Job.create({
+      title: 'Complete Electrical Wiring for 3BHK Villa',
+      description: 'Complete concealed electrical conduit wiring for a newly constructed 3BHK modern villa in Kazhakkoottam. Scope includes main distribution board, MCBs, inverter wiring, kitchen appliances points, and exterior landscape lighting.',
+      employer: employerRavi._id,
+      category: 'electrical',
+      jobType: 'contract',
+      location: {
+        type: 'Point',
+        coordinates: [76.9366, 8.5241],
+        address: 'Kazhakkoottam Near Technopark',
+        city: 'Trivandrum',
+        state: 'Kerala',
+        pincode: '695582'
+      },
+      salary: { type: 'fixed', amount: 48000, min: 45000, max: 55000, currency: 'INR' },
+      skills: ['Wiring', 'Panel Installation', 'Inverter Setup'],
+      requirements: { experience: 3, certifications: ['Wireman License'] },
+      status: 'open',
+      urgency: 'high',
+      views: 142
+    });
+
+    const job2 = await Job.create({
+      title: 'Commercial Restaurant Kitchen Plumbing Overhaul',
+      description: 'Comprehensive plumbing installation for a fine dining restaurant at MG Road. Requires grease trap piping, heavy-duty drainage, high-flow water heater lines, and RO water purification plumbing.',
+      employer: employerPriya._id,
+      category: 'plumbing',
+      jobType: 'contract',
+      location: {
+        type: 'Point',
+        coordinates: [76.2673, 9.9312],
+        address: 'MG Road',
+        city: 'Kochi',
+        state: 'Kerala',
+        pincode: '682011'
+      },
+      salary: { type: 'fixed', amount: 35000, min: 30000, max: 40000, currency: 'INR' },
+      skills: ['Pipe Fitting', 'Drainage Systems', 'Water Heater Installation'],
+      requirements: { experience: 5 },
+      status: 'in-progress',
+      hiredWorker: workerDeepa._id,
+      urgency: 'urgent',
+      views: 98
+    });
+
+    const job3 = await Job.create({
+      title: 'Custom Teakwood Furniture for Corporate Office',
+      description: 'Seeking an expert master carpenter to construct custom conference tables, 12 executive desks, ergonomic storage credenzas, and decorative timber wall paneling using premium Nilambur teak wood.',
+      employer: employerPriya._id,
+      category: 'carpentry',
+      jobType: 'contract',
+      location: {
+        type: 'Point',
+        coordinates: [76.3534, 10.0159],
+        address: 'Infopark Phase 2',
+        city: 'Kochi',
+        state: 'Kerala',
+        pincode: '682042'
+      },
+      salary: { type: 'fixed', amount: 95000, min: 80000, max: 120000, currency: 'INR' },
+      skills: ['Furniture Making', 'Interior Woodwork', 'Wood Carving'],
+      requirements: { experience: 8 },
+      status: 'open',
+      urgency: 'medium',
+      views: 215
+    });
+
+    const job4 = await Job.create({
+      title: 'Monthly Facility Maintenance Electrician',
+      description: 'Part-time ongoing maintenance contract for commercial IT office space. Regular weekly inspection of lighting circuits, UPS power lines, 3-phase generator synchronization, and emergency breakdown callouts.',
+      employer: employerKailas._id,
+      category: 'electrical',
+      jobType: 'part-time',
+      location: {
+        type: 'Point',
+        coordinates: [76.5222, 9.5916],
+        address: 'Kanjikuzhy',
+        city: 'Kottayam',
+        state: 'Kerala',
+        pincode: '686004'
+      },
+      salary: { type: 'hourly', amount: 650, min: 600, max: 700, currency: 'INR' },
+      skills: ['Wiring', 'Panel Installation', 'UPS Backup'],
+      requirements: { experience: 3 },
+      status: 'open',
+      urgency: 'medium',
+      views: 74
+    });
+
+    const job5 = await Job.create({
+      title: 'Premium Villa Interior & Weatherproof Painting',
+      description: 'Full interior and exterior painting for a contemporary 3800 sq ft luxury villa. Weatherproof silicon exterior primer, elastomeric crack-bridging coating, and royal emulsion interior finishes.',
+      employer: employerKailas._id,
+      category: 'painting',
+      jobType: 'contract',
+      location: {
+        type: 'Point',
+        coordinates: [76.5222, 9.5916],
+        address: 'Kumarakom Road',
+        city: 'Kottayam',
+        state: 'Kerala',
+        pincode: '686005'
+      },
+      salary: { type: 'fixed', amount: 55000, min: 45000, max: 65000, currency: 'INR' },
+      skills: ['Interior Painting', 'Exterior Painting', 'Texture & Stencil Design'],
+      requirements: { experience: 4 },
+      status: 'open',
+      urgency: 'medium',
+      views: 110
+    });
+
+    const job6 = await Job.create({
+      title: 'Multi-Split AC System Installation for Medical Center',
+      description: 'Installation of 8 inverter split air conditioners and copper piping ducting for a new specialty clinic in Thrissur. Nitrogen pressure testing and vacuuming required.',
+      employer: employerRavi._id,
+      category: 'other',
+      jobType: 'temporary',
+      location: {
+        type: 'Point',
+        coordinates: [76.2144, 10.5276],
+        address: 'Swaraj Round North',
+        city: 'Thrissur',
+        state: 'Kerala',
+        pincode: '680001'
+      },
+      salary: { type: 'fixed', amount: 32000, min: 28000, max: 36000, currency: 'INR' },
+      skills: ['Split AC Installation', 'Inverter AC Diagnostics', 'Refrigerant Gas Charging'],
+      requirements: { experience: 3 },
+      status: 'open',
+      urgency: 'high',
+      views: 89
+    });
+
+    console.log('Creating Applications...');
+    // Kailas applies to Job 1 and Job 4
+    job1.applicants.push({
+      worker: workerKailas._id,
+      coverLetter: 'Licensed electrician with 6+ years experience in villa wiring. I have completed over 40 similar installations in Central Kerala adhering strictly to CEIG safety standards.',
+      status: 'reviewed',
+      appliedAt: new Date(Date.now() - 2 * 86400000)
+    });
+    // Anoop applies to Job 1
+    job1.applicants.push({
+      worker: workerAnoop._id,
+      coverLetter: 'I have a valid wireman permit and 5 years field experience with conduit wiring and distribution panel setups.',
+      status: 'pending',
+      appliedAt: new Date(Date.now() - 1 * 86400000)
+    });
+    await job1.save();
+
+    // Deepa hired for Job 2
+    job2.applicants.push({
+      worker: workerDeepa._id,
+      coverLetter: 'Specialized in commercial plumbing installations and drainage solutions. Can complete all plumbing rough-ins and fixtures on schedule.',
+      status: 'hired',
+      appliedAt: new Date(Date.now() - 5 * 86400000)
+    });
+    await job2.save();
+
+    // Vineeth applies for Job 3
+    job3.applicants.push({
+      worker: workerVineeth._id,
+      coverLetter: 'Over 12 years of craftsmanship in solid teakwood and architectural office fittings. I have direct access to seasoned Nilambur teak and a team of 4 assistants.',
+      status: 'shortlisted',
+      appliedAt: new Date(Date.now() - 2 * 86400000)
+    });
+    await job3.save();
+
+    // Sreejith applies for Job 5
+    job5.applicants.push({
+      worker: workerSreejith._id,
+      coverLetter: 'Experienced with high-end villa weatherproofing and premium Asian Paints Royale textures. Happy to provide recent site samples in Kottayam.',
+      status: 'pending',
+      appliedAt: new Date(Date.now() - 1 * 86400000)
+    });
+    await job5.save();
+
+    console.log('Creating Reviews...');
+    await Review.create({
+      reviewer: employerRavi._id,
+      reviewee: workerDeepa._id,
+      job: job2._id,
+      rating: 5,
+      categories: { quality: 5, punctuality: 5, communication: 5, professionalism: 5 },
+      comment: 'Deepa did an exceptional job on our restaurant kitchen plumbing. Clean concealed pipework, zero leaks, and completed 2 days ahead of schedule. Highly recommended!'
+    });
+
+    await Review.create({
+      reviewer: workerDeepa._id,
+      reviewee: employerRavi._id,
+      job: job2._id,
+      rating: 5,
+      categories: { quality: 5, punctuality: 5, communication: 5, professionalism: 5 },
+      comment: 'Excellent contractor to collaborate with. Prompt stage payments, clear site coordination, and professional project management.'
+    });
+
+    await Review.create({
+      reviewer: employerPriya._id,
+      reviewee: workerKailas._id,
+      job: job4._id,
+      rating: 5,
+      categories: { quality: 5, punctuality: 5, communication: 4, professionalism: 5 },
+      comment: 'Kailas is a master electrician. Diagnosed an elusive phase imbalance in our facility within 30 minutes. Extremely reliable and polite.'
+    });
+
+    console.log('Creating Notifications...');
+    await Notification.create({
+      recipient: workerKailas._id,
+      type: 'job_application',
+      title: 'Application Under Review',
+      message: `Your application for "${job1.title}" has been reviewed by Kerala Home Builders Pvt Ltd.`,
+      link: `/jobs/${job1._id}`
+    });
+
+    await Notification.create({
+      recipient: workerDeepa._id,
+      type: 'job_hired',
+      title: 'Congratulations, You Are Hired!',
+      message: `You have been selected for "${job2.title}". Check your dashboard for contract milestones.`,
+      link: `/dashboard/worker/applications`
+    });
+
+    await Notification.create({
+      recipient: employerKailas._id,
+      type: 'job_application',
+      title: 'New Applicant Received',
+      message: `A skilled worker applied for "${job5.title}".`,
+      link: `/dashboard/employer/jobs`
+    });
+
+    console.log('Creating Chat conversation & messages...');
+    const chat = await Chat.create({
+      participants: [employerRavi._id, workerDeepa._id],
+      job: job2._id,
+      lastMessage: {
+        text: 'The piping materials arrived at the site. We can start the pressure test tomorrow morning.',
+        sender: workerDeepa._id,
+        timestamp: new Date()
+      }
+    });
+
+    await Message.create({
+      chat: chat._id,
+      sender: employerRavi._id,
+      text: 'Hi Deepa, welcome to the project! Please review the site architectural drawing attached.'
+    });
+
+    await Message.create({
+      chat: chat._id,
+      sender: workerDeepa._id,
+      text: 'Thank you Ravi! The drawings look great. The piping materials arrived at the site. We can start the pressure test tomorrow morning.'
+    });
+
+    console.log('\n======================================================');
+    console.log('  🎉 SKILLCONNECT KERALA SQLITE DATABASE SEEDED!');
+    console.log('======================================================');
+    console.log('\n🔑 Quick Login Credentials (All verified & active):\n');
+    console.log('  👑 Admin:');
+    console.log('     Email:    admin@skillconnect-test.com');
+    console.log('     Password: Admin@1234');
+    console.log('\n  👷 Worker (from README):');
+    console.log('     Email:    kailas62827@gmail.com');
+    console.log('     Password: password');
+    console.log('\n  🏢 Employer (from README):');
+    console.log('     Email:    00kailas000@gmail.com');
+    console.log('     Password: password');
+    console.log('\n  🧪 Test User (from README):');
+    console.log('     Email:    test@example.com');
+    console.log('     Password: password123');
+    console.log('\n  👷 Other Test Workers (Password: Test@1234):');
+    console.log('     anoop@skillconnect-test.com   (Electrician, Kochi)');
+    console.log('     deepa@skillconnect-test.com   (Plumber, Trivandrum)');
+    console.log('     vineeth@skillconnect-test.com (Carpenter, Kozhikode)');
+    console.log('     sreejith@skillconnect-test.com(Painter, Kottayam)');
+    console.log('     rahul@skillconnect-test.com   (AC Tech, Thrissur)');
+    console.log('\n  🏢 Other Test Employers (Password: Test@1234):');
+    console.log('     ravi@skillconnect-test.com    (Kerala Home Builders, Trivandrum)');
+    console.log('     priya@skillconnect-test.com   (GreenBuild Solutions, Kochi)');
+    console.log('\n======================================================\n');
+
+    closeDB();
+    return true;
+  } catch (error) {
+    console.error('❌ Error seeding SQLite database:', error);
+    closeDB();
+    process.exit(1);
+  }
 };
 
-seed();
+// Auto-run if executed directly
+if (process.argv[1]?.endsWith('seed.js')) {
+  seed().then(() => process.exit(0));
+}

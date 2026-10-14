@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
 import LoadingSpinner from '../../../components/LoadingSpinner';
+import AIEnhanceButton from '../../../components/AIEnhanceButton';
 
 const EditJob = () => {
   const { jobId } = useParams();
@@ -215,6 +216,13 @@ const EditJob = () => {
                 <div>
                   <label className="label">Job Description *</label>
                   <textarea name="description" value={formData.description} onChange={handleChange} className="input" rows="4" required></textarea>
+                  <div className="mt-2">
+                    <AIEnhanceButton
+                      text={formData.description}
+                      type="jobDescription"
+                      onEnhanced={(enhanced) => setFormData(prev => ({ ...prev, description: enhanced }))}
+                    />
+                  </div>
                 </div>
 
                 <div>

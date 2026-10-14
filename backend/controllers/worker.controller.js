@@ -225,6 +225,12 @@ export const updateCertificate = async (req, res, next) => {
     };
 
     const worker = await Worker.findById(req.user._id);
+    if (!worker) {
+      return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    }
+    if (!Array.isArray(worker.certificates)) {
+      worker.certificates = [];
+    }
     worker.certificates.push(certificate);
     await worker.save();
 
@@ -252,6 +258,12 @@ export const addPortfolio = async (req, res, next) => {
     };
 
     const worker = await Worker.findById(req.user._id);
+    if (!worker) {
+      return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    }
+    if (!Array.isArray(worker.portfolio)) {
+      worker.portfolio = [];
+    }
     worker.portfolio.push(portfolioItem);
     await worker.save();
 
@@ -270,8 +282,14 @@ export const addPortfolio = async (req, res, next) => {
 export const deletePortfolio = async (req, res, next) => {
   try {
     const worker = await Worker.findById(req.user._id);
+    if (!worker) {
+      return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    }
+    if (!Array.isArray(worker.portfolio)) {
+      worker.portfolio = [];
+    }
     worker.portfolio = worker.portfolio.filter(
-      item => item._id.toString() !== req.params.portfolioId
+      item => item && item._id && item._id.toString() !== req.params.portfolioId
     );
     await worker.save();
 

@@ -5,7 +5,7 @@
 ![SkillConnect](https://img.shields.io/badge/SkillConnect-Kerala-blue?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18+-green?style=flat-square&logo=node.js)
 ![React](https://img.shields.io/badge/React-18-blue?style=flat-square&logo=react)
-![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-green?style=flat-square&logo=mongodb)
+![SQLite](https://img.shields.io/badge/SQLite-3-blue?style=flat-square&logo=sqlite)
 ![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
 **A production-ready platform connecting verified skilled workers with employers in Kerala's Tier 2 & 3 cities.**
@@ -37,8 +37,8 @@
 | Layer | Technologies |
 |-------|--------------|
 | **Frontend** | React 18, Vite, Tailwind CSS, Framer Motion, Zustand |
-| **Backend** | Node.js, Express, MongoDB Atlas, Socket.io |
-| **AI** | Groq (Llama 3.3 70B) for intelligent recommendations |
+| **Backend** | Node.js, Express, SQLite (`better-sqlite3`), Socket.io |
+| **AI** | Groq (Llama 3.3 70B) & Resilient Fallback Engine |
 | **Real-time** | Socket.io for chat and notifications |
 | **Security** | JWT, bcrypt, Helmet, CORS, Rate Limiting |
 
@@ -76,33 +76,32 @@ skillconnect/
 ### Prerequisites
 
 - Node.js 18+
-- MongoDB Atlas account (or local MongoDB)
-- Groq API key (for AI features)
+- SQLite (built-in file-based database, zero installation required)
+- Optional: Groq API key (AI fallback engine active if not provided)
 
 ### Installation
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd proto
-   ```
-
-2. **Setup Backend**
+1. **Setup Backend**
    ```bash
    cd backend
    npm install
    ```
 
-3. **Configure Environment Variables**
+2. **Configure Environment Variables**
    
-   Create a `.env` file in the backend directory:
+   Create a `.env` file in the backend directory (or use default values):
    ```env
    NODE_ENV=development
    PORT=5000
-   MONGODB_URI=mongodb+srv://your_connection_string
-   JWT_SECRET=your_jwt_secret_key
+   SQLITE_DB_PATH=./database.sqlite
+   JWT_SECRET=your_jwt_secret_key_at_least_32_characters
    FRONTEND_URL=http://localhost:5173
-   GROQ_API_KEY=your_groq_api_key
+   GROQ_API_KEY=your_optional_groq_api_key
+   ```
+
+3. **Seed Demo Data**
+   ```bash
+   node seed.js
    ```
 
 4. **Start Backend Server**
@@ -181,11 +180,19 @@ skillconnect/
 
 For testing the application:
 
-| Role | Email | Password |
-|------|-------|----------|
-| Employer | 00kailas000@gmail.com | password |
-| Worker | kailas62827@gmail.com | password |
-| Test User | test@example.com | password123 |
+| Role | Email | Password | Details |
+|------|-------|----------|---------|
+| Admin | admin@skillconnect-test.com | Admin@1234 | Platform management, review audit, certificates verification |
+| Employer | 00kailas000@gmail.com | password | Post jobs, manage applicants, hire workers |
+| Worker | kailas62827@gmail.com | password | Apply to jobs, manage profile, certifications |
+| Test User | test@example.com | password123 | General demo user account |
+
+### 🧪 Automated Testing
+```bash
+# In backend directory:
+npm test          # Runs 19 database & model unit verification tests
+npm run test:e2e  # Runs 26 end-to-end API & workflow tests
+```
 
 ---
 
