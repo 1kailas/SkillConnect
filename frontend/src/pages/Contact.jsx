@@ -4,6 +4,7 @@ import { FiMail, FiPhone, FiMapPin, FiSend, FiClock, FiMessageSquare, FiUser, Fi
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
+import { SITE_CONTACT } from '../config/site';
 
 const Contact = () => {
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
@@ -62,9 +63,9 @@ const Contact = () => {
   };
 
   const contactInfo = [
-    { icon: FiMail, title: 'Email Us', content: 'support@skillconnectkerala.com', link: 'mailto:support@skillconnectkerala.com' },
-    { icon: FiPhone, title: 'Call Us', content: '+91 484 123 4567', link: 'tel:+914841234567' },
-    { icon: FiMapPin, title: 'Visit Us', content: 'Tech Hub, Infopark, Kochi - 682042' },
+    { icon: FiMail, title: 'Email Us', content: SITE_CONTACT.email, link: `mailto:${SITE_CONTACT.email}` },
+    { icon: FiPhone, title: 'Call Us', content: SITE_CONTACT.phoneDisplay, link: `tel:+91${SITE_CONTACT.phone}` },
+    { icon: FiMapPin, title: 'Visit Us', content: SITE_CONTACT.address },
     { icon: FiClock, title: 'Working Hours', content: 'Mon - Sat: 9:00 AM - 6:00 PM IST' },
   ];
 
@@ -284,8 +285,8 @@ const Contact = () => {
               <p className="text-sm text-stone-600 mb-4">
                 Available Monday to Saturday, 9:00 AM – 6:00 PM IST.
               </p>
-              <a href="tel:+914841234567" className="btn btn-outline w-full">
-                <FiPhone aria-hidden="true" /> Call +91 484 123 4567
+              <a href={`tel:+91${SITE_CONTACT.phone}`} className="btn btn-outline w-full">
+                <FiPhone aria-hidden="true" /> Call {SITE_CONTACT.phoneDisplay}
               </a>
             </div>
           </div>

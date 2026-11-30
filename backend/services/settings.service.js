@@ -2,7 +2,7 @@ import { getDB } from '../database/sqlite.js';
 
 export const DEFAULT_SETTINGS = {
   siteName: 'SkillConnect Kerala',
-  supportEmail: 'support@skillconnect.kerala.gov.in',
+  supportEmail: 'kailas62827@gmail.com',
   commissionRate: 5,
   maxDailyApplications: 10,
   requireCertificateVerification: true,

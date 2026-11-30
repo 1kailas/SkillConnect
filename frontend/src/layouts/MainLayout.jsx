@@ -2,6 +2,7 @@ import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { FiMenu, FiX, FiChevronDown, FiLayout, FiUser, FiLogOut } from 'react-icons/fi';
 import useAuthStore from '../store/authStore';
+import { SITE_CONTACT } from '../config/site';
 
 const MainLayout = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -270,6 +271,11 @@ const MainLayout = () => {
               <p className="text-sm text-stone-400 leading-relaxed">
                 Connecting skilled tradespeople directly with homeowners and contractors across Kerala — without agency cuts.
               </p>
+              <ul className="space-y-1.5 pt-1 text-sm">
+                <li><a href={`tel:+91${SITE_CONTACT.phone}`} className="hover:text-white transition-colors">{SITE_CONTACT.phoneDisplay}</a></li>
+                <li><a href={`mailto:${SITE_CONTACT.email}`} className="hover:text-white transition-colors break-all">{SITE_CONTACT.email}</a></li>
+                <li className="text-stone-400">{SITE_CONTACT.address}</li>
+              </ul>
             </div>
 
             <div>

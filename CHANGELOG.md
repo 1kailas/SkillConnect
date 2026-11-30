@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.1.1 - Site contact details
+
+### Changed
+- Footer and Contact page now show the real site contact details (phone, email, address) from one config file (`frontend/src/config/site.js`)
+- Default admin support email updated
+- Removed the "fill a demo account" box from the login page
+
 ## v2.1.0 - Reviews and Ratings upgrade
 
 ### Added

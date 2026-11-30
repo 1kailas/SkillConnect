@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import {
-  FiMail, FiLock, FiArrowRight, FiEye, FiEyeOff, FiUser, FiBriefcase, FiShield
+  FiMail, FiLock, FiArrowRight, FiEye, FiEyeOff
 } from 'react-icons/fi';
 import useAuthStore from '../../store/authStore';
 
 const Login = () => {
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm();
+  const { register, handleSubmit, formState: { errors } } = useForm();
   const { login, isLoading } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -133,48 +133,6 @@ const Login = () => {
           )}
         </button>
       </form>
-
-      {/* Quick Demo Accounts (collapsed neatly to keep production login clean) */}
-      <details className="mt-6 pt-4 border-t border-stone-200 group">
-        <summary className="text-xs font-medium text-stone-500 hover:text-stone-800 cursor-pointer list-none flex items-center justify-center gap-1.5 select-none">
-          <span>Testing locally? Fill a demo account</span>
-        </summary>
-        <div className="grid grid-cols-3 gap-2 mt-3">
-          <button
-            type="button"
-            onClick={() => {
-              setValue('email', 'kailas62827@gmail.com');
-              setValue('password', 'password');
-            }}
-            className="flex items-center justify-center gap-1.5 p-2 min-h-[38px] text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 rounded-lg border border-stone-200 transition-colors"
-          >
-            <FiUser className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Worker</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setValue('email', '00kailas000@gmail.com');
-              setValue('password', 'password');
-            }}
-            className="flex items-center justify-center gap-1.5 p-2 min-h-[38px] text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 rounded-lg border border-stone-200 transition-colors"
-          >
-            <FiBriefcase className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Employer</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setValue('email', 'admin@skillconnect-test.com');
-              setValue('password', 'Admin@1234');
-            }}
-            className="flex items-center justify-center gap-1.5 p-2 min-h-[38px] text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 rounded-lg border border-stone-200 transition-colors"
-          >
-            <FiShield className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Admin</span>
-          </button>
-        </div>
-      </details>
 
       {/* Sign Up Link */}
       <div className="mt-6 text-center">

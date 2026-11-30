@@ -7,7 +7,7 @@ const Settings = () => {
 
   const [platformConfig, setPlatformConfig] = useState({
     siteName: 'SkillConnect Kerala',
-    supportEmail: 'support@skillconnect.kerala.gov.in',
+    supportEmail: 'kailas62827@gmail.com',
     commissionRate: 5,
     maxDailyApplications: 10,
     requireCertificateVerification: true,
