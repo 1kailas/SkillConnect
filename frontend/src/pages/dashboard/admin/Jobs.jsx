@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import { FiBriefcase, FiSearch, FiTrash2, FiExternalLink, FiFilter, FiCheckCircle, FiClock, FiAlertCircle } from 'react-icons/fi';
+import { FiBriefcase, FiSearch, FiTrash2, FiExternalLink, FiCheckCircle, FiClock } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
+import LoadingSpinner from '../../../components/LoadingSpinner';
+import ConfirmModal from '../../../components/ConfirmModal';
 
 const Jobs = () => {
   const [jobs, setJobs] = useState([]);
@@ -11,6 +13,8 @@ const Jobs = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchJobs();
@@ -29,16 +33,20 @@ const Jobs = () => {
     }
   };
 
-  const handleDeleteJob = async (jobId, title) => {
-    if (!window.confirm(`Are you sure you want to permanently remove "${title}"?`)) return;
+  const confirmDeleteJob = async () => {
+    if (!deleteTarget) return;
 
     try {
-      await api.delete(`/jobs/${jobId}`);
-      setJobs(prev => prev.filter(j => j._id !== jobId));
+      setDeleting(true);
+      await api.delete(`/jobs/${deleteTarget._id}`);
+      setJobs(prev => prev.filter(j => j._id !== deleteTarget._id));
       toast.success('Job listing removed successfully');
+      setDeleteTarget(null);
     } catch (error) {
       console.error('Failed to delete job:', error);
       toast.error('Failed to delete job listing');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -60,17 +68,21 @@ const Jobs = () => {
   const statusColors = {
     open: 'bg-emerald-100 text-emerald-800',
     'in-progress': 'bg-blue-100 text-blue-800',
-    completed: 'bg-purple-100 text-purple-800',
+    completed: 'bg-primary-100 text-primary-800',
     cancelled: 'bg-rose-100 text-rose-800',
     closed: 'bg-slate-100 text-slate-800'
   };
 
   const stats = [
-    { label: 'Total Jobs', count: jobs.length, color: 'text-primary-600', bg: 'bg-primary-50', icon: FiBriefcase },
-    { label: 'Open Positions', count: jobs.filter(j => j.status === 'open').length, color: 'text-emerald-600', bg: 'bg-emerald-50', icon: FiCheckCircle },
-    { label: 'In Progress', count: jobs.filter(j => j.status === 'in-progress').length, color: 'text-blue-600', bg: 'bg-blue-50', icon: FiClock },
-    { label: 'Completed', count: jobs.filter(j => j.status === 'completed').length, color: 'text-purple-600', bg: 'bg-purple-50', icon: FiCheckCircle },
+    { label: 'Total Jobs', count: jobs.length, color: 'text-primary-700', bg: 'bg-primary-50', icon: FiBriefcase },
+    { label: 'Open Positions', count: jobs.filter(j => j.status === 'open').length, color: 'text-emerald-700', bg: 'bg-emerald-50', icon: FiCheckCircle },
+    { label: 'In Progress', count: jobs.filter(j => j.status === 'in-progress').length, color: 'text-blue-700', bg: 'bg-blue-50', icon: FiClock },
+    { label: 'Completed', count: jobs.filter(j => j.status === 'completed').length, color: 'text-secondary-700', bg: 'bg-secondary-50', icon: FiCheckCircle },
   ];
+
+  if (loading) {
+    return <LoadingSpinner text="Loading all platform jobs..." />;
+  }
 
   return (
     <div className="space-y-6">
@@ -195,12 +207,14 @@ const Jobs = () => {
                       {job.employer?.name || 'SkillConnect Employer'}
                     </td>
                     <td className="px-6 py-4 font-medium text-slate-800">
-                      {job.budget?.min && job.budget?.max
+                      {job.salary?.min && job.salary?.max && job.salary.min !== job.salary.max
+                        ? `₹${job.salary.min.toLocaleString()} - ₹${job.salary.max.toLocaleString()}`
+                        : (job.salary?.amount || job.salary?.min)
+                        ? `₹${(job.salary.amount || job.salary.min).toLocaleString()}`
+                        : job.budget?.min && job.budget?.max
                         ? `₹${job.budget.min.toLocaleString()} - ₹${job.budget.max.toLocaleString()}`
-                        : job.budget?.min
-                        ? `₹${job.budget.min.toLocaleString()}`
-                        : job.salary?.amount
-                        ? `₹${job.salary.amount.toLocaleString()}`
+                        : (typeof job.budget === 'number' && job.budget > 0)
+                        ? `₹${job.budget.toLocaleString()}`
                         : 'Fixed / Negotiable'}
                     </td>
                     <td className="px-6 py-4">
@@ -227,7 +241,7 @@ const Jobs = () => {
                         </Link>
                         <button
                           type="button"
-                          onClick={() => handleDeleteJob(job._id, job.title)}
+                          onClick={() => setDeleteTarget(job)}
                           className="p-2 hover:bg-rose-50 rounded-lg text-rose-600 hover:text-rose-700 transition"
                           title="Delete Job"
                         >
@@ -242,6 +256,16 @@ const Jobs = () => {
           </table>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Remove Job Listing"
+        message={`Are you sure you want to permanently remove "${deleteTarget?.title}"?`}
+        confirmLabel="Remove Job"
+        loading={deleting}
+        onConfirm={confirmDeleteJob}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

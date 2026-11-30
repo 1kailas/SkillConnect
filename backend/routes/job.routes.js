@@ -18,9 +18,9 @@ import { validateObjectId, validateObjectIds, sanitizePagination, sanitizeSort }
 const router = express.Router();
 
 router.get('/', optionalAuth, sanitizePagination, sanitizeSort, getJobs);
-router.get('/search', sanitizePagination, searchJobs);
+router.get('/search', optionalAuth, sanitizePagination, searchJobs);
 router.get('/applications/me', protect, authorize('worker'), sanitizePagination, getMyApplications);
-router.get('/:id', validateObjectId(), getJob);
+router.get('/:id', optionalAuth, validateObjectId(), getJob);
 router.post('/', protect, authorize('employer'), createJob);
 router.put('/:id', protect, authorize('employer'), validateObjectId(), updateJob);
 router.delete('/:id', protect, authorize('employer', 'admin'), validateObjectId(), deleteJob);

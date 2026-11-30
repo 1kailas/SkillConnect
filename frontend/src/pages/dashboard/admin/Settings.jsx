@@ -1,11 +1,9 @@
-import { useState } from 'react';
-import { FiSave, FiDatabase, FiShield, FiCpu, FiCheck, FiLock, FiSettings, FiMapPin } from 'react-icons/fi';
+import { useState, useEffect } from 'react';
+import { FiSave, FiDatabase, FiShield, FiCpu, FiLock, FiSettings, FiMapPin, FiPlus, FiX } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
-import useAuthStore from '../../../store/authStore';
 
 const Settings = () => {
-  const { user } = useAuthStore();
 
   const [platformConfig, setPlatformConfig] = useState({
     siteName: 'SkillConnect Kerala',
@@ -14,11 +12,11 @@ const Settings = () => {
     maxDailyApplications: 10,
     requireCertificateVerification: true,
     enableAIAssistant: true,
-    activeDistricts: [
-      'Ernakulam', 'Thiruvananthapuram', 'Kozhikode', 'Thrissur', 'Kollam',
-      'Palakkad', 'Alappuzha', 'Kannur', 'Kottayam', 'Malappuram'
-    ]
+    activeDistricts: []
   });
+  const [loadingSettings, setLoadingSettings] = useState(true);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [newDistrict, setNewDistrict] = useState('');
 
   const [passwords, setPasswords] = useState({
     currentPassword: '',
@@ -26,6 +24,24 @@ const Settings = () => {
     confirmPassword: ''
   });
   const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const { data } = await api.get('/admin/settings');
+        if (data?.data) {
+          setPlatformConfig(prev => ({ ...prev, ...data.data }));
+        }
+      } catch (error) {
+        console.error('Failed to load platform settings:', error);
+        toast.error('Failed to load platform settings');
+      } finally {
+        setLoadingSettings(false);
+      }
+    };
+
+    fetchSettings();
+  }, []);
 
   const handleConfigChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -35,9 +51,50 @@ const Settings = () => {
     }));
   };
 
-  const handleSaveConfig = (e) => {
+  const handleSaveConfig = async (e) => {
     e.preventDefault();
-    toast.success('Platform configurations saved successfully');
+    try {
+      setSavingSettings(true);
+      const { data } = await api.put('/admin/settings', {
+        siteName: platformConfig.siteName,
+        supportEmail: platformConfig.supportEmail,
+        commissionRate: Number(platformConfig.commissionRate),
+        maxDailyApplications: Number(platformConfig.maxDailyApplications),
+        requireCertificateVerification: platformConfig.requireCertificateVerification,
+        enableAIAssistant: platformConfig.enableAIAssistant,
+        activeDistricts: platformConfig.activeDistricts
+      });
+      if (data?.data) {
+        setPlatformConfig(prev => ({ ...prev, ...data.data }));
+      }
+      toast.success('Platform settings saved successfully');
+    } catch (error) {
+      console.error('Failed to save platform settings:', error);
+      toast.error(error.response?.data?.message || 'Failed to save platform settings');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleAddDistrict = () => {
+    const district = newDistrict.trim();
+    if (!district) return;
+    if (platformConfig.activeDistricts.some(d => d.toLowerCase() === district.toLowerCase())) {
+      toast.error('District already added');
+      return;
+    }
+    setPlatformConfig(prev => ({
+      ...prev,
+      activeDistricts: [...prev.activeDistricts, district]
+    }));
+    setNewDistrict('');
+  };
+
+  const handleRemoveDistrict = (district) => {
+    setPlatformConfig(prev => ({
+      ...prev,
+      activeDistricts: prev.activeDistricts.filter(d => d !== district)
+    }));
   };
 
   const handlePasswordSubmit = async (e) => {
@@ -98,13 +155,13 @@ const Settings = () => {
           <p className="text-xs text-primary-600 font-medium mt-1">● Operational</p>
         </div>
 
-        <div className="card border-l-4 border-indigo-500 bg-white">
+        <div className="card border-l-4 border-secondary-600 bg-white">
           <div className="flex items-center gap-3 mb-2">
-            <FiShield className="w-5 h-5 text-indigo-600" />
-            <h3 className="font-semibold text-slate-900">Security & Auth</h3>
+            <FiShield className="w-5 h-5 text-secondary-700" aria-hidden="true" />
+            <h3 className="font-semibold text-slate-900">Security &amp; Auth</h3>
           </div>
           <p className="text-sm text-slate-600">JWT + Bcrypt (Salt 10)</p>
-          <p className="text-xs text-indigo-600 font-medium mt-1">● RBAC Enforced</p>
+          <p className="text-xs text-secondary-700 font-medium mt-1">● RBAC Enforced</p>
         </div>
       </div>
 
@@ -198,21 +255,58 @@ const Settings = () => {
             <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-1.5">
               <FiMapPin className="text-primary-600" /> Active Operating Districts in Kerala
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 mb-3">
               {platformConfig.activeDistricts.map(district => (
                 <span
                   key={district}
-                  className="px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
                 >
                   {district}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveDistrict(district)}
+                    className="text-slate-400 hover:text-rose-500"
+                    aria-label={`Remove ${district}`}
+                  >
+                    <FiX size={12} />
+                  </button>
                 </span>
               ))}
+              {platformConfig.activeDistricts.length === 0 && (
+                <span className="text-xs text-slate-400">No districts configured</span>
+              )}
+            </div>
+            <div className="flex gap-2 max-w-sm">
+              <input
+                type="text"
+                value={newDistrict}
+                onChange={(e) => setNewDistrict(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddDistrict();
+                  }
+                }}
+                placeholder="Add district (e.g. Pathanamthitta)"
+                className="input flex-1 text-sm"
+              />
+              <button
+                type="button"
+                onClick={handleAddDistrict}
+                className="btn btn-outline border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+              >
+                <FiPlus /> Add
+              </button>
             </div>
           </div>
 
           <div className="pt-4 flex justify-end">
-            <button type="submit" className="btn btn-primary flex items-center gap-2">
-              <FiSave /> Save Platform Settings
+            <button
+              type="submit"
+              disabled={loadingSettings || savingSettings}
+              className="btn btn-primary flex items-center gap-2 disabled:opacity-60"
+            >
+              <FiSave /> {savingSettings ? 'Saving...' : 'Save Platform Settings'}
             </button>
           </div>
         </form>

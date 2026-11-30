@@ -1,4 +1,7 @@
 import Employer from '../models/Employer.model.js';
+import Hiring from '../models/Hiring.model.js';
+import Job from '../models/Job.model.js';
+import { presentEmployerPublic, presentUserOwner } from '../utils/presenters.js';
 
 // @desc    Get single employer
 // @route   GET /api/employers/:id
@@ -14,9 +17,16 @@ export const getEmployer = async (req, res, next) => {
       });
     }
 
+    let contact = req.user?.role === 'admin' || String(req.user?._id) === String(employer._id);
+    if (!contact && req.user?.role === 'worker') {
+      contact = (await Hiring.find({ employer: employer._id, worker: req.user._id, status: { $in: ['active', 'completed'] } })).length > 0;
+      if (!contact) {
+        contact = (await Job.find({ employer: employer._id, 'applicants.worker': req.user._id })).length > 0;
+      }
+    }
     res.status(200).json({
       success: true,
-      data: employer
+      data: await presentEmployerPublic(employer, req.user, { hasContactAccess: contact })
     });
   } catch (error) {
     next(error);
@@ -55,11 +65,11 @@ export const updateEmployer = async (req, res, next) => {
         new: true,
         runValidators: true
       }
-    ).select('-password');
+    );
 
     res.status(200).json({
       success: true,
-      data: employer
+      data: presentUserOwner(employer)
     });
   } catch (error) {
     next(error);

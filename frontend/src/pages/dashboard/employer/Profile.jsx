@@ -1,28 +1,20 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { FiEdit2, FiSave, FiX, FiBriefcase, FiMapPin, FiGlobe, FiUsers, FiCalendar } from 'react-icons/fi';
 import { motion } from 'framer-motion';
-import toast from 'react-hot-toast';
+import api from '../../../lib/axios';
 import useAuthStore from '../../../store/authStore';
 
 const Profile = () => {
   const { user, updateProfile } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [stats, setStats] = useState([
+    { label: 'Member Since', value: '—', icon: FiCalendar },
+    { label: 'Active Jobs', value: '—', icon: FiBriefcase },
+    { label: 'Applications Received', value: '—', icon: FiUsers },
+  ]);
 
-  // Use mock data if user is not logged in
-  const profileUser = user || {
-    _id: 'mock-employer-id',
-    companyName: 'Tech Solutions Pvt Ltd',
-    email: 'hr@techsolutions.com',
-    phone: '+91 98765 43210',
-    industry: 'Technology',
-    companySize: '50-100',
-    location: 'Bangalore, Karnataka',
-    website: 'https://techsolutions.com',
-    description: 'Leading IT solutions provider specializing in enterprise software development and digital transformation. We are committed to delivering innovative solutions that drive business growth.',
-    foundedYear: '2015',
-    role: 'employer'
-  };
+  const profileUser = user || {};
 
   const [profile, setProfile] = useState({
     companyName: profileUser?.companyName || profileUser?.name || '',
@@ -34,34 +26,83 @@ const Profile = () => {
       ? profileUser.location 
       : profileUser?.location?.address || profileUser?.location?.city || '',
     website: profileUser?.website || '',
-    description: profileUser?.description || profileUser?.bio || '',
+    description: profileUser?.companyDescription || profileUser?.description || profileUser?.bio || '',
     foundedYear: profileUser?.foundedYear || '',
   });
+
+  const resetProfile = () => {
+    if (user) {
+      setProfile({
+        companyName: user.companyName || user.name || '',
+        email: user.email || '',
+        phone: user.phone || '',
+        industry: user.industry || '',
+        companySize: user.companySize || '',
+        location: typeof user.location === 'string' 
+          ? user.location 
+          : user.location?.address || user.location?.city || '',
+        website: user.website || '',
+        description: user.companyDescription || user.description || user.bio || '',
+        foundedYear: user.foundedYear || '',
+      });
+    }
+  };
+
+  useEffect(() => {
+    resetProfile();
+  }, [user]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadStats = async () => {
+      try {
+        const res = await api.get('/jobs?employer=me&limit=100');
+        const jobs = res.data?.data || [];
+        const applications = jobs.reduce(
+          (total, job) => total + (Array.isArray(job.applicants) ? job.applicants.length : 0),
+          0
+        );
+
+        if (!cancelled) {
+          setStats([
+            {
+              label: 'Member Since',
+              value: user?.createdAt
+                ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+                : '—',
+              icon: FiCalendar
+            },
+            {
+              label: 'Active Jobs',
+              value: String(jobs.filter(job => job.status === 'open' || job.status === 'in-progress').length),
+              icon: FiBriefcase
+            },
+            { label: 'Applications Received', value: String(applications), icon: FiUsers },
+          ]);
+        }
+      } catch {
+        if (!cancelled) {
+          setStats(prev => prev.map(stat => ({ ...stat, value: stat.value === '—' ? '0' : stat.value })));
+        }
+      }
+    };
+
+    if (user) loadStats();
+    return () => { cancelled = true; };
+  }, [user]);
 
   const handleSave = async () => {
     setLoading(true);
     try {
-      if (user) {
-        await updateProfile(profile);
-      } else {
-        // Mock update for development
-        console.log('Mock update:', profile);
-        toast.success('Profile updated (mock mode)');
-      }
-      toast.success('Profile updated successfully!');
+      await updateProfile(profile);
       setIsEditing(false);
-    } catch (error) {
-      toast.error('Failed to update profile');
+    } catch (_error) {
+      // Error toast is handled by the auth store
     } finally {
       setLoading(false);
     }
   };
-
-  const stats = [
-    { label: 'Member Since', value: 'Jan 2023', icon: FiCalendar },
-    { label: 'Active Jobs', value: '8', icon: FiBriefcase },
-    { label: 'Hired Workers', value: '24', icon: FiUsers },
-  ];
 
   return (
     <div className="space-y-6">
@@ -76,10 +117,16 @@ const Profile = () => {
           </button>
         ) : (
           <div className="flex gap-2 w-full sm:w-auto">
-            <button onClick={handleSave} className="btn btn-primary flex-1 sm:flex-initial">
-              <FiSave /> Save
+            <button onClick={handleSave} disabled={loading} className="btn btn-primary flex-1 sm:flex-initial">
+              <FiSave /> {loading ? 'Saving...' : 'Save'}
             </button>
-            <button onClick={() => setIsEditing(false)} className="btn btn-outline flex-1 sm:flex-initial">
+            <button
+              onClick={() => {
+                resetProfile();
+                setIsEditing(false);
+              }}
+              className="btn btn-outline flex-1 sm:flex-initial"
+            >
               <FiX /> Cancel
             </button>
           </div>
@@ -91,11 +138,8 @@ const Profile = () => {
           <div className="flex flex-col sm:flex-row items-start gap-6 mb-6">
             <div className="flex-shrink-0">
               <div className="w-24 h-24 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-xl flex items-center justify-center text-white font-bold text-3xl shadow-lg">
-                {profile.companyName.charAt(0)}
+                {(profile.companyName || 'E').charAt(0)}
               </div>
-              {isEditing && (
-                <button className="text-xs text-primary-600 hover:text-primary-700 mt-2 font-medium">Change Logo</button>
-              )}
             </div>
             <div className="flex-1">
               {isEditing ? (
@@ -138,8 +182,8 @@ const Profile = () => {
                   <input
                     type="email"
                     value={profile.email}
-                    onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                    className="input"
+                    disabled
+                    className="input bg-slate-50 text-slate-500 cursor-not-allowed"
                   />
                 ) : (
                   <p className="text-slate-900">{profile.email}</p>
@@ -217,10 +261,12 @@ const Profile = () => {
                     onChange={(e) => setProfile({ ...profile, website: e.target.value })}
                     className="input"
                   />
-                ) : (
+                ) : profile.website ? (
                   <a href={profile.website} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center gap-1">
                     <FiGlobe /> Visit Website
                   </a>
+                ) : (
+                  <p className="text-slate-500">Not set</p>
                 )}
               </div>
             </div>

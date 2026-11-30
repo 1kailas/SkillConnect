@@ -3,13 +3,18 @@ import Worker from '../models/Worker.model.js';
 import Employer from '../models/Employer.model.js';
 import Job from '../models/Job.model.js';
 import Review from '../models/Review.model.js';
+import Hiring from '../models/Hiring.model.js';
+import { getSettings, updateSettings } from '../services/settings.service.js';
+
+import { safeRegex } from '../utils/sanitize.js';
+import { presentCertificate, certificateEffectiveStatus } from '../utils/presenters.js';
 
 // @desc    Get all users
 // @route   GET /api/admin/users
 // @access  Private/Admin
 export const getUsers = async (req, res, next) => {
   try {
-    const { role, isActive, page = 1, limit = 20 } = req.query;
+    const { role, isActive, search, page = 1, limit = 20 } = req.query;
 
     const query = {};
 
@@ -19,6 +24,17 @@ export const getUsers = async (req, res, next) => {
 
     if (isActive !== undefined) {
       query.isActive = isActive === 'true';
+    }
+
+    if (search && search.trim() !== '') {
+      const reg = safeRegex(search.trim());
+      query.$or = [
+        { name: reg },
+        { email: reg },
+        { phone: reg },
+        { profession: reg },
+        { companyName: reg }
+      ];
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -37,7 +53,13 @@ export const getUsers = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: users
+      data: users.map((user) => {
+        const obj = user?.toObject ? user.toObject() : { ...user };
+        delete obj.password;
+        delete obj.resetPasswordToken;
+        delete obj.resetPasswordExpire;
+        return obj;
+      })
     });
   } catch (error) {
     next(error);
@@ -78,9 +100,13 @@ export const updateUserStatus = async (req, res, next) => {
 
     await user.save();
 
+    const data = user?.toObject ? user.toObject() : { ...user };
+    delete data.password;
+    delete data.resetPasswordToken;
+    delete data.resetPasswordExpire;
     res.status(200).json({
       success: true,
-      data: user
+      data
     });
   } catch (error) {
     next(error);
@@ -99,6 +125,9 @@ export const getStats = async (req, res, next) => {
     const activeJobs = await Job.countDocuments({ status: 'open' });
     const completedJobs = await Job.countDocuments({ status: 'completed' });
     const totalReviews = await Review.countDocuments();
+    const totalHirings = await Hiring.countDocuments();
+    const activeHirings = await Hiring.countDocuments({ status: 'active' });
+    const completedHirings = await Hiring.countDocuments({ status: 'completed' });
 
     // Recent registrations (last 30 days)
     const thirtyDaysAgo = new Date();
@@ -107,12 +136,14 @@ export const getStats = async (req, res, next) => {
       createdAt: { $gte: thirtyDaysAgo }
     });
 
-    // Pending certificate verifications
-    const pendingCertificates = await Worker.aggregate([
-      { $unwind: '$certificates' },
-      { $match: { 'certificates.isVerified': false } },
-      { $count: 'total' }
-    ]);
+    const certificateWorkers = await Worker.find({});
+    const certificateCounts = { pending: 0, verified: 0, rejected: 0, expired: 0 };
+    certificateWorkers.forEach((worker) => {
+      (worker.certificates || []).forEach((cert) => {
+        const status = certificateEffectiveStatus(cert);
+        if (certificateCounts[status] !== undefined) certificateCounts[status]++;
+      });
+    });
 
     const stats = {
       users: {
@@ -129,9 +160,12 @@ export const getStats = async (req, res, next) => {
       reviews: {
         total: totalReviews
       },
-      certificates: {
-        pending: pendingCertificates[0]?.total || 0
-      }
+      hirings: {
+        total: totalHirings,
+        active: activeHirings,
+        completed: completedHirings
+      },
+      certificates: certificateCounts
     };
 
     res.status(200).json({
@@ -143,34 +177,78 @@ export const getStats = async (req, res, next) => {
   }
 };
 
+const collectAdminCertificates = async () => {
+  const workers = await Worker.find({}).select('name email profession certificates');
+  const items = [];
+  workers.forEach((worker) => {
+    (worker.certificates || []).forEach((cert) => {
+      const duplicateOf = [];
+      workers.forEach((other) => {
+        if (String(other._id) === String(worker._id)) return;
+        if ((other.certificates || []).some((candidate) => String(candidate.certificateId || '').toLowerCase() === String(cert.certificateId || '').toLowerCase() && cert.certificateId)) {
+          duplicateOf.push({ workerId: other._id, workerName: other.name });
+        }
+      });
+      items.push({
+        workerId: worker._id,
+        workerName: worker.name,
+        workerEmail: worker.email,
+        workerProfession: worker.profession,
+        certificate: presentCertificate(cert, worker._id, { admin: true }),
+        duplicateOf
+      });
+    });
+  });
+  return items;
+};
+
+// @desc    Get certificates for admin verification oversight
+// @route   GET /api/admin/certificates
+// @access  Private/Admin
+export const getAdminCertificates = async (req, res, next) => {
+  try {
+    const { status = 'pending', q = '', page = 1, limit = 20 } = req.query;
+    const items = await collectAdminCertificates();
+    const counts = { pending: 0, verified: 0, rejected: 0, expired: 0 };
+    items.forEach((item) => {
+      const certStatus = item.certificate.status;
+      if (counts[certStatus] !== undefined) counts[certStatus]++;
+    });
+    let filtered = status === 'all' ? items : items.filter((item) => item.certificate.status === status);
+    if (q.trim()) {
+      const needle = q.trim().toLowerCase();
+      filtered = filtered.filter((item) => [item.workerName, item.workerEmail, item.workerProfession, item.certificate.title, item.certificate.issuer, item.certificate.certificateId]
+        .filter(Boolean).some((value) => String(value).toLowerCase().includes(needle)));
+    }
+    filtered.sort((a, b) => new Date(b.certificate.submittedAt || 0) - new Date(a.certificate.submittedAt || 0));
+    const perPage = Math.max(1, parseInt(limit, 10) || 20);
+    const currentPage = Math.max(1, parseInt(page, 10) || 1);
+    const total = filtered.length;
+    const data = filtered.slice((currentPage - 1) * perPage, currentPage * perPage);
+    res.status(200).json({
+      success: true,
+      count: data.length,
+      total,
+      page: currentPage,
+      pages: Math.ceil(total / perPage),
+      counts,
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get certificates pending verification
 // @route   GET /api/admin/certificates/pending
 // @access  Private/Admin
 export const getCertificatesForVerification = async (req, res, next) => {
   try {
-    const workers = await Worker.find({
-      'certificates.isVerified': false
-    }).select('name email phone certificates');
-
-    const pendingCertificates = [];
-
-    workers.forEach(worker => {
-      worker.certificates.forEach(cert => {
-        if (!cert.isVerified) {
-          pendingCertificates.push({
-            workerId: worker._id,
-            workerName: worker.name,
-            workerEmail: worker.email,
-            certificate: cert
-          });
-        }
-      });
-    });
-
+    const items = (await collectAdminCertificates()).filter((item) => item.certificate.status === 'pending');
     res.status(200).json({
       success: true,
-      count: pendingCertificates.length,
-      data: pendingCertificates
+      count: items.length,
+      data: items
     });
   } catch (error) {
     next(error);
@@ -202,6 +280,36 @@ export const getReviews = async (req, res, next) => {
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
       data: reviews
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get platform settings
+// @route   GET /api/admin/settings
+// @access  Private/Admin
+export const getPlatformSettings = async (req, res, next) => {
+  try {
+    res.status(200).json({
+      success: true,
+      data: getSettings()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update platform settings
+// @route   PUT /api/admin/settings
+// @access  Private/Admin
+export const updatePlatformSettings = async (req, res, next) => {
+  try {
+    const settings = updateSettings(req.body);
+    res.status(200).json({
+      success: true,
+      message: 'Platform settings updated successfully',
+      data: settings
     });
   } catch (error) {
     next(error);

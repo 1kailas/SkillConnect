@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -19,11 +19,51 @@ if (!fs.existsSync(dbDir)) {
   fs.mkdirSync(dbDir, { recursive: true });
 }
 
+function createDatabaseWrapper(filePath) {
+  const syncDb = new DatabaseSync(filePath);
+
+  return {
+    _raw: syncDb,
+    pragma(str) {
+      return syncDb.exec(`PRAGMA ${str};`);
+    },
+    exec(sql) {
+      return syncDb.exec(sql);
+    },
+    prepare(sql) {
+      const stmt = syncDb.prepare(sql);
+      return {
+        run(...args) {
+          if (args.length === 1 && Array.isArray(args[0])) {
+            return stmt.run(...args[0]);
+          }
+          return stmt.run(...args);
+        },
+        all(...args) {
+          if (args.length === 1 && Array.isArray(args[0])) {
+            return stmt.all(...args[0]);
+          }
+          return stmt.all(...args);
+        },
+        get(...args) {
+          if (args.length === 1 && Array.isArray(args[0])) {
+            return stmt.get(...args[0]);
+          }
+          return stmt.get(...args);
+        }
+      };
+    },
+    close() {
+      return syncDb.close();
+    }
+  };
+}
+
 let db = null;
 
 export const getDB = () => {
   if (!db) {
-    db = new Database(dbPath);
+    db = createDatabaseWrapper(dbPath);
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
     initTables(db);
@@ -198,25 +238,49 @@ function matchDocument(doc, query) {
       // $all operator
       if (condition.$all && Array.isArray(condition.$all)) {
         if (!Array.isArray(docVal)) return false;
-        const allMatched = condition.$all.every(val =>
-          docVal.some(item => String(item) === String(val))
-        );
+        const allMatched = condition.$all.every(val => {
+          const targetId = typeof val === 'object' && val !== null ? String(val._id || val.id || val) : String(val);
+          return docVal.some(item => {
+            const itemId = typeof item === 'object' && item !== null ? String(item._id || item.worker || item.id || item) : String(item);
+            return itemId === targetId;
+          });
+        });
         if (!allMatched) return false;
         continue;
       }
 
-      // Comparison operators
+      // Comparison operators (supports both numeric and Date/ISO-date comparisons)
+      const toComparable = (a, b) => {
+        const isDateInput = b instanceof Date ||
+          (typeof b === 'string' && /^\d{4}-\d{2}-\d{2}/.test(b)) ||
+          (typeof a === 'string' && /^\d{4}-\d{2}-\d{2}/.test(a));
+        if (isDateInput) {
+          const ta = new Date(a).getTime();
+          const tb = new Date(b).getTime();
+          return [ta, tb];
+        }
+        return [Number(a), Number(b)];
+      };
+
       if (condition.$gte !== undefined) {
-        if (docVal === undefined || Number(docVal) < Number(condition.$gte)) return false;
+        if (docVal === undefined || docVal === null) return false;
+        const [a, b] = toComparable(docVal, condition.$gte);
+        if (!Number.isFinite(a) || !Number.isFinite(b) || a < b) return false;
       }
       if (condition.$gt !== undefined) {
-        if (docVal === undefined || Number(docVal) <= Number(condition.$gt)) return false;
+        if (docVal === undefined || docVal === null) return false;
+        const [a, b] = toComparable(docVal, condition.$gt);
+        if (!Number.isFinite(a) || !Number.isFinite(b) || a <= b) return false;
       }
       if (condition.$lte !== undefined) {
-        if (docVal === undefined || Number(docVal) > Number(condition.$lte)) return false;
+        if (docVal === undefined || docVal === null) return false;
+        const [a, b] = toComparable(docVal, condition.$lte);
+        if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) return false;
       }
       if (condition.$lt !== undefined) {
-        if (docVal === undefined || Number(docVal) >= Number(condition.$lt)) return false;
+        if (docVal === undefined || docVal === null) return false;
+        const [a, b] = toComparable(docVal, condition.$lt);
+        if (!Number.isFinite(a) || !Number.isFinite(b) || a >= b) return false;
       }
       if (condition.$ne !== undefined) {
         if (String(docVal) === String(condition.$ne)) return false;
@@ -237,7 +301,17 @@ function matchDocument(doc, query) {
       if (!match) return false;
     } else {
       if (docVal === undefined && condition !== undefined) return false;
-      if (String(docVal) !== String(condition)) return false;
+      const targetCond = typeof condition === 'object' && condition !== null ? String(condition._id || condition.id || condition) : String(condition);
+      if (typeof docVal === 'object' && docVal !== null) {
+        const idVal = docVal._id !== undefined ? docVal._id : docVal.id;
+        if (idVal !== undefined) {
+          if (String(idVal) !== targetCond) return false;
+        } else if (String(docVal) !== targetCond) {
+          return false;
+        }
+      } else if (String(docVal) !== targetCond) {
+        return false;
+      }
     }
   }
 
@@ -343,8 +417,29 @@ export class SQLiteDocument {
       if (!this._data.unreadCount) this._data.unreadCount = {};
       if (this._data.isActive === undefined) this._data.isActive = true;
     }
+    if (this._model?.tableName === 'hirings') {
+      if (!this._data.status) this._data.status = 'pending';
+      if (!this._data.source) this._data.source = 'direct';
+      if (this._data.sharingEnabled === undefined) this._data.sharingEnabled = false;
+      if (this._data.lastLocation === undefined) this._data.lastLocation = null;
+      if (!this._data.trail) this._data.trail = [];
+    }
 
     this._setupProperties();
+
+    return new Proxy(this, {
+      set(target, prop, value) {
+        if (typeof prop === 'string' && !prop.startsWith('_') && !(prop in SQLiteDocument.prototype)) {
+          target._data[prop] = value;
+        }
+        target[prop] = value;
+        return true;
+      },
+      get(target, prop) {
+        if (prop in target) return target[prop];
+        return target._data?.[prop];
+      }
+    });
   }
 
   _setupProperties() {
@@ -391,6 +486,9 @@ export class SQLiteDocument {
 
   toObject() {
     const copy = JSON.parse(JSON.stringify(this._data));
+    if (this._hidePassword) {
+      delete copy.password;
+    }
     return copy;
   }
 
@@ -417,6 +515,14 @@ export class SQLiteDocument {
     const id = String(record._id);
 
     if (table === 'users') {
+      if (!record.password) {
+        const existingRow = db.prepare('SELECT password FROM users WHERE id = ?').get(id);
+        if (existingRow && existingRow.password) {
+          record.password = existingRow.password;
+          this._data.password = existingRow.password;
+        }
+      }
+
       const stmt = db.prepare(`
         INSERT INTO users (id, email, phone, role, password, is_active, is_verified, created_at, updated_at, data)
         VALUES (@id, @email, @phone, @role, @password, @is_active, @is_verified, @created_at, @updated_at, @data)
@@ -465,6 +571,31 @@ export class SQLiteDocument {
         job_type: record.jobType || '',
         status: record.status || 'open',
         is_active: record.isActive !== false ? 1 : 0,
+        created_at: record.createdAt,
+        updated_at: record.updatedAt,
+        data: JSON.stringify(record)
+      });
+    } else if (table === 'hirings') {
+      const employerId = typeof record.employer === 'object' && record.employer !== null ? String(record.employer._id || '') : String(record.employer || '');
+      const workerId = typeof record.worker === 'object' && record.worker !== null ? String(record.worker._id || '') : String(record.worker || '');
+      const jobId = typeof record.job === 'object' && record.job !== null ? String(record.job._id || '') : String(record.job || '');
+      const stmt = db.prepare(`
+        INSERT INTO hirings (id, employer_id, worker_id, job_id, status, created_at, updated_at, data)
+        VALUES (@id, @employer_id, @worker_id, @job_id, @status, @created_at, @updated_at, @data)
+        ON CONFLICT(id) DO UPDATE SET
+          employer_id = excluded.employer_id,
+          worker_id = excluded.worker_id,
+          job_id = excluded.job_id,
+          status = excluded.status,
+          updated_at = excluded.updated_at,
+          data = excluded.data
+      `);
+      stmt.run({
+        id,
+        employer_id: employerId,
+        worker_id: workerId,
+        job_id: jobId || null,
+        status: record.status || 'pending',
         created_at: record.createdAt,
         updated_at: record.updatedAt,
         data: JSON.stringify(record)
@@ -554,6 +685,34 @@ export class SQLiteDocument {
         updated_at: record.updatedAt,
         data: JSON.stringify(record)
       });
+    } else if (table === 'contact_messages') {
+      const stmt = db.prepare(`
+        INSERT INTO contact_messages (id, name, email, phone, subject, message, status, created_at, updated_at, data)
+        VALUES (@id, @name, @email, @phone, @subject, @message, @status, @created_at, @updated_at, @data)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          email = excluded.email,
+          phone = excluded.phone,
+          subject = excluded.subject,
+          message = excluded.message,
+          status = excluded.status,
+          updated_at = excluded.updated_at,
+          data = excluded.data
+      `);
+      stmt.run({
+        id,
+        name: record.name || '',
+        email: record.email || '',
+        phone: record.phone || null,
+        subject: record.subject || '',
+        message: record.message || '',
+        status: record.status || 'unread',
+        created_at: record.createdAt,
+        updated_at: record.updatedAt,
+        data: JSON.stringify(record)
+      });
+    } else {
+      throw new Error(`Cannot persist document: unsupported table "${table}"`);
     }
 
     this._originalData = JSON.parse(JSON.stringify(this._data));
@@ -602,9 +761,9 @@ async function populateDocs(docs, populates) {
       }
     };
 
-    // Populate employer on Job
-    if (p === 'employer') {
-      const userIds = [...new Set(docs.map(d => typeof d.employer === 'object' && d.employer !== null ? d.employer._id : d.employer).filter(Boolean))];
+    // Populate user references such as employer/worker
+    if (p === 'employer' || p === 'worker') {
+      const userIds = [...new Set(docs.map(d => typeof d[p] === 'object' && d[p] !== null ? d[p]._id : d[p]).filter(Boolean))];
       if (userIds.length > 0) {
         const placeholders = userIds.map(() => '?').join(',');
         const rows = db.prepare(`SELECT data FROM users WHERE id IN (${placeholders})`).all(userIds);
@@ -615,9 +774,9 @@ async function populateDocs(docs, populates) {
         }));
 
         for (const doc of docs) {
-          const empId = typeof doc.employer === 'object' && doc.employer !== null ? String(doc.employer._id) : String(doc.employer);
-          if (map.has(empId)) {
-            doc.employer = map.get(empId);
+          const userId = typeof doc[p] === 'object' && doc[p] !== null ? String(doc[p]._id) : String(doc[p]);
+          if (map.has(userId)) {
+            doc[p] = map.get(userId);
           }
         }
       }
@@ -859,7 +1018,7 @@ export class SQLiteQuery {
       // Password select handling
       if (!this._selectFields || !this._selectFields.includes('+password')) {
         delete doc.password;
-        if (doc._data) delete doc._data.password;
+        if (doc._data) doc._hidePassword = true;
       }
 
       return doc;
@@ -882,7 +1041,7 @@ export class SQLiteQuery {
 
       if (!this._selectFields || !this._selectFields.includes('+password')) {
         delete doc.password;
-        if (doc._data) delete doc._data.password;
+        if (doc._data) doc._hidePassword = true;
       }
 
       return doc;
@@ -942,7 +1101,7 @@ export class SQLiteQuery {
       }
       if (!this._selectFields || !this._selectFields.includes('+password')) {
         delete doc.password;
-        if (doc._data) delete doc._data.password;
+        if (doc._data) doc._hidePassword = true;
       }
       return doc;
     }
@@ -957,7 +1116,7 @@ export class SQLiteQuery {
     if (!this._selectFields || !this._selectFields.includes('+password')) {
       for (const d of resultDocs) {
         delete d.password;
-        if (d._data) delete d._data.password;
+        if (d._data) d._hidePassword = true;
       }
     }
 
@@ -1069,6 +1228,10 @@ export class SQLiteModel {
 
     doc._setupProperties();
     await doc.save();
+    if (this.tableName === 'users') {
+      delete doc.password;
+      doc._hidePassword = true;
+    }
     return doc;
   }
 
@@ -1154,6 +1317,17 @@ function initTables(database) {
       data JSON
     );
 
+    CREATE TABLE IF NOT EXISTS hirings (
+      id TEXT PRIMARY KEY,
+      employer_id TEXT,
+      worker_id TEXT,
+      job_id TEXT,
+      status TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      data JSON
+    );
+
     CREATE TABLE IF NOT EXISTS reviews (
       id TEXT PRIMARY KEY,
       reviewer_id TEXT,
@@ -1193,15 +1367,38 @@ function initTables(database) {
       data JSON
     );
 
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      email TEXT,
+      phone TEXT,
+      subject TEXT,
+      message TEXT,
+      status TEXT DEFAULT 'unread',
+      created_at TEXT,
+      updated_at TEXT,
+      data JSON
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at TEXT
+    );
+
     CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
     CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
     CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
     CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs(category);
     CREATE INDEX IF NOT EXISTS idx_jobs_employer ON jobs(employer_id);
     CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+    CREATE INDEX IF NOT EXISTS idx_hirings_employer ON hirings(employer_id);
+    CREATE INDEX IF NOT EXISTS idx_hirings_worker ON hirings(worker_id);
+    CREATE INDEX IF NOT EXISTS idx_hirings_status ON hirings(status);
     CREATE INDEX IF NOT EXISTS idx_reviews_reviewee ON reviews(reviewee_id);
     CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id);
     CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_created ON contact_messages(created_at);
   `);
 }
 
@@ -1210,10 +1407,12 @@ export const User = new SQLiteModel('User', 'users');
 export const Worker = new SQLiteModel('Worker', 'users', 'worker');
 export const Employer = new SQLiteModel('Employer', 'users', 'employer');
 export const Job = new SQLiteModel('Job', 'jobs');
+export const Hiring = new SQLiteModel('Hiring', 'hirings');
 export const Review = new SQLiteModel('Review', 'reviews');
 export const Notification = new SQLiteModel('Notification', 'notifications');
 export const Chat = new SQLiteModel('Chat', 'chats');
 export const Message = new SQLiteModel('Message', 'messages');
+export const ContactMessage = new SQLiteModel('ContactMessage', 'contact_messages');
 
 export default {
   getDB,
@@ -1224,8 +1423,10 @@ export default {
   Worker,
   Employer,
   Job,
+  Hiring,
   Review,
   Notification,
   Chat,
-  Message
+  Message,
+  ContactMessage
 };

@@ -1,183 +1,134 @@
-import { useState } from 'react';
-import { FiSearch, FiCheckCircle, FiXCircle, FiAward, FiCalendar, FiUser, FiFileText } from 'react-icons/fi';
-import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { FiSearch, FiCheckCircle, FiXCircle, FiClock, FiAward, FiCalendar, FiUser, FiFileText } from 'react-icons/fi';
 import api from '../lib/axios';
+import { formatDate } from '../utils/date';
 
 const CertificateVerification = () => {
-  const [certificateId, setCertificateId] = useState('');
+  const [searchParams] = useSearchParams();
+  const [certificateId, setCertificateId] = useState(searchParams.get('id') || '');
   const [verificationResult, setVerificationResult] = useState(null);
+  const [rateLimited, setRateLimited] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleVerify = async (e) => {
-    e.preventDefault();
-    if (!certificateId.trim()) return;
+  const runVerification = async (idToCheck) => {
+    const trimmed = idToCheck.trim();
+    if (!trimmed) return;
     setLoading(true);
-    
+    setRateLimited(false);
     try {
-      const { data } = await api.get(`/certificates/verify/${encodeURIComponent(certificateId.trim())}`);
+      const { data } = await api.get(`/certificates/verify/${encodeURIComponent(trimmed)}`);
       setVerificationResult(data.data || { valid: false });
-    } catch (err) {
-      // If 404 or error, report not found
-      setVerificationResult({ valid: false });
+    } catch (error) {
+      if (error.response?.status === 429) {
+        setVerificationResult(null);
+        setRateLimited(true);
+      } else {
+        setVerificationResult({ valid: false, notFound: true });
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 to-secondary-50 py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-12">
-          <div className="w-20 h-20 bg-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <FiAward className="w-10 h-10 text-white" />
-          </div>
-          <h1 className="text-4xl font-heading font-bold text-slate-900 mb-4">Certificate Verification</h1>
-          <p className="text-lg text-slate-600">Verify the authenticity of worker certificates instantly</p>
-        </motion.div>
+  useEffect(() => {
+    const queryId = searchParams.get('id');
+    if (queryId) {
+      setCertificateId(queryId);
+      runVerification(queryId);
+    }
+  }, [searchParams]);
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card">
-          <form onSubmit={handleVerify} className="space-y-6">
+  const handleVerify = async (e) => {
+    e.preventDefault();
+    await runVerification(certificateId);
+  };
+
+  return (
+    <div className="py-10 sm:py-12 min-h-screen">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-heading font-bold text-stone-900 mb-2">Certificate Verification Registry</h1>
+          <p className="text-stone-600 text-sm sm:text-base">Enter the exact certificate or registration number to check verified registry details. Certificate titles and partial numbers do not match.</p>
+        </div>
+
+        <div className="card mb-6">
+          <form onSubmit={handleVerify} className="space-y-4">
             <div>
-              <label className="label">Certificate ID</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={certificateId}
-                  onChange={(e) => setCertificateId(e.target.value)}
-                  className="input pl-12"
-                  placeholder="Enter certificate ID (e.g., CERT-2024-001234)"
-                  required
-                />
-                <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <label htmlFor="verify-cert-id" className="label">Certificate or registration number</label>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" aria-hidden="true" />
+                  <input id="verify-cert-id" type="text" value={certificateId} onChange={(e) => setCertificateId(e.target.value)} className="input pl-10" placeholder="e.g., KEI-2020-9481" required />
+                </div>
+                <button type="submit" className="btn btn-primary shrink-0" disabled={loading}>{loading ? 'Checking…' : 'Check Certificate'}</button>
               </div>
             </div>
-
-            <button type="submit" className="btn btn-primary w-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  Verifying...
-                </>
-              ) : (
-                <>
-                  <FiSearch /> Verify Certificate
-                </>
-              )}
-            </button>
           </form>
 
+          {rateLimited && (
+            <div className="mt-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <FiClock className="mt-0.5 h-6 w-6 shrink-0 text-amber-700" aria-hidden="true" />
+              <div>
+                <h2 className="font-heading font-bold text-amber-950">Too many checks</h2>
+                <p className="text-sm text-amber-800">Please wait a few minutes before checking another certificate.</p>
+              </div>
+            </div>
+          )}
+
           {verificationResult && (
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mt-8">
+            <div className="mt-6 border-t border-stone-200 pt-6">
               {verificationResult.valid ? (
-                <div className="space-y-6">
-                  <div className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
-                    <FiCheckCircle className="w-8 h-8 text-emerald-600 flex-shrink-0" />
+                <div className="space-y-5">
+                  <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                    <FiCheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" aria-hidden="true" />
                     <div>
-                      <h3 className="text-lg font-semibold text-emerald-900">Certificate Verified</h3>
-                      <p className="text-sm text-emerald-700">This certificate is valid and authentic</p>
+                      <h2 className="font-heading font-bold text-emerald-950">Certificate Verified</h2>
+                      <p className="text-sm text-emerald-800">This exact certificate number is verified in the SkillConnect registry.</p>
                     </div>
                   </div>
 
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div>
-                      <div className="flex items-center gap-2 text-slate-500 mb-2">
-                        <FiFileText className="w-4 h-4" />
-                        <span className="text-sm">Certificate Name</span>
-                      </div>
-                      <p className="font-semibold text-slate-900">{verificationResult.name}</p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 text-slate-500 mb-2">
-                        <FiUser className="w-4 h-4" />
-                        <span className="text-sm">Certificate Holder</span>
-                      </div>
-                      <p className="font-semibold text-slate-900">{verificationResult.holderName}</p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 text-slate-500 mb-2">
-                        <FiAward className="w-4 h-4" />
-                        <span className="text-sm">Issuing Authority</span>
-                      </div>
-                      <p className="font-semibold text-slate-900">{verificationResult.issuer}</p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 text-slate-500 mb-2">
-                        <FiCalendar className="w-4 h-4" />
-                        <span className="text-sm">Issue Date</span>
-                      </div>
-                      <p className="font-semibold text-slate-900">{verificationResult.issueDate}</p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 text-slate-500 mb-2">
-                        <FiCalendar className="w-4 h-4" />
-                        <span className="text-sm">Valid Until</span>
-                      </div>
-                      <p className="font-semibold text-slate-900">{verificationResult.expiryDate}</p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 text-slate-500 mb-2">
-                        <FiCheckCircle className="w-4 h-4" />
-                        <span className="text-sm">Verified On</span>
-                      </div>
-                      <p className="font-semibold text-slate-900">{verificationResult.verifiedDate}</p>
-                    </div>
+                  <div className="grid gap-4 text-sm sm:grid-cols-2">
+                    <div className="rounded-lg border border-stone-200 bg-stone-50 p-3"><div className="mb-1 flex items-center gap-1.5 text-xs text-stone-500"><FiFileText aria-hidden="true" /> Certificate Title</div><p className="font-semibold text-stone-900">{verificationResult.name}</p></div>
+                    <div className="rounded-lg border border-stone-200 bg-stone-50 p-3"><div className="mb-1 flex items-center gap-1.5 text-xs text-stone-500"><FiUser aria-hidden="true" /> Holder</div><p className="font-semibold text-stone-900">{verificationResult.holderName}</p><p className="text-xs text-stone-600">{verificationResult.holderProfession}</p></div>
+                    <div className="rounded-lg border border-stone-200 bg-stone-50 p-3"><div className="mb-1 flex items-center gap-1.5 text-xs text-stone-500"><FiAward aria-hidden="true" /> Issuing Authority</div><p className="font-semibold text-stone-900">{verificationResult.issuer}</p></div>
+                    <div className="rounded-lg border border-stone-200 bg-stone-50 p-3"><div className="mb-1 flex items-center gap-1.5 text-xs text-stone-500"><FiCalendar aria-hidden="true" /> Issue / Expiry</div><p className="font-semibold tabular-nums text-stone-900">{formatDate(verificationResult.issueDate) || 'Not provided'} — {formatDate(verificationResult.expiryDate) || 'No expiry'}</p></div>
                   </div>
 
+                  <div className="flex flex-col gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs tabular-nums text-stone-600 sm:flex-row sm:items-center sm:justify-between">
+                    <span><strong>Registry ID:</strong> {verificationResult.id} · Verified {formatDate(verificationResult.verifiedDate) || 'recently'}</span>
+                    {verificationResult.workerId && <Link className="font-semibold text-primary-700 hover:underline" to={`/workers/${verificationResult.workerId}`}>View worker profile</Link>}
+                  </div>
+                </div>
+              ) : verificationResult.expired ? (
+                <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                  <FiClock className="mt-0.5 h-6 w-6 shrink-0 text-amber-700" aria-hidden="true" />
                   <div>
-                    <h4 className="font-semibold text-slate-900 mb-3">Skills & Qualifications</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {verificationResult.skills.map((skill, index) => (
-                        <span key={index} className="badge bg-primary-100 text-primary-700">
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="bg-primary-50 border border-primary-200 rounded-lg p-4">
-                    <p className="text-sm text-primary-900">
-                      <strong>Certificate ID:</strong> {verificationResult.id}
-                    </p>
-                    <p className="text-xs text-primary-700 mt-2">
-                      This certificate has been verified by SkillConnect's verification system on {verificationResult.verifiedDate}
-                    </p>
+                    <h2 className="font-heading font-bold text-amber-950">This certificate has expired</h2>
+                    <p className="text-sm text-amber-800"><strong>{verificationResult.name}</strong> ({verificationResult.id}) expired on {formatDate(verificationResult.expiryDate) || 'an earlier date'}. Holder details are not shown for expired records.</p>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-3 p-4 bg-rose-50 border border-rose-200 rounded-lg">
-                  <FiXCircle className="w-8 h-8 text-rose-600 flex-shrink-0" />
+                <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4">
+                  <FiXCircle className="mt-0.5 h-6 w-6 shrink-0 text-rose-700" aria-hidden="true" />
                   <div>
-                    <h3 className="text-lg font-semibold text-rose-900">Certificate Not Found</h3>
-                    <p className="text-sm text-rose-700">
-                      The certificate ID you entered could not be verified. Please check the ID and try again.
-                    </p>
+                    <h2 className="font-heading font-bold text-rose-950">No verified certificate found</h2>
+                    <p className="text-sm text-rose-800">The number must match exactly. Pending, rejected, revoked or unverified certificates are not listed in the public registry.</p>
                   </div>
                 </div>
               )}
-            </motion.div>
+            </div>
           )}
-        </motion.div>
+        </div>
 
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="mt-8 card">
-          <h3 className="text-xl font-semibold text-slate-900 mb-4">How to Verify</h3>
-          <ol className="space-y-3 list-decimal list-inside text-slate-700">
-            <li>Obtain the certificate ID from the worker or certificate document</li>
-            <li>Enter the complete certificate ID in the search box above</li>
-            <li>Click "Verify Certificate" to check authenticity</li>
-            <li>Review the verification results and certificate details</li>
+        <div className="card">
+          <h2 className="mb-3 font-heading font-bold text-stone-900">How verification works</h2>
+          <ol className="list-inside list-decimal space-y-2 text-sm text-stone-700">
+            <li>Ask the worker for their exact certificate number or use the certificate link on their public profile.</li>
+            <li>Enter the complete number above. The registry intentionally does not search by worker, title or partial number.</li>
+            <li>Only administrator-approved, currently valid credentials show holder details.</li>
           </ol>
-          <div className="mt-6 bg-amber-50 border border-amber-200 rounded-lg p-4">
-            <p className="text-sm text-amber-900">
-              <strong>Note:</strong> Only certificates issued and verified through SkillConnect can be verified using this system.
-              For other certificates, please contact the issuing authority directly.
-            </p>
-          </div>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

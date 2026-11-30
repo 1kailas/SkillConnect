@@ -1,24 +1,43 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   FiHome, FiUser, FiBriefcase, FiFileText, FiAward, FiImage,
   FiStar, FiMessageSquare, FiBell, FiSettings, FiLogOut, FiMenu, FiX,
-  FiUsers, FiShield, FiBarChart, FiSearch, FiPlusCircle
+  FiUsers, FiShield, FiBarChart, FiSearch, FiPlusCircle, FiMail, FiExternalLink, FiUserCheck
 } from 'react-icons/fi';
 import useAuthStore from '../store/authStore';
+import api from '../lib/axios';
 
 const DashboardLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
 
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const { data } = await api.get('/notifications', { params: { isRead: false, limit: 1 } });
+      setUnreadNotifications(Number(data?.unreadCount) || 0);
+    } catch {
+      // Ignore badge refresh error
+    }
+  }, []);
+
   useEffect(() => {
-    // Auto-close sidebar on mobile when navigating
+    fetchUnreadCount();
+  }, [location.pathname, fetchUnreadCount]);
+
+  useEffect(() => {
+    const handleRefresh = () => fetchUnreadCount();
+    window.addEventListener('notifications-updated', handleRefresh);
+    return () => window.removeEventListener('notifications-updated', handleRefresh);
+  }, [fetchUnreadCount]);
+
+  useEffect(() => {
     if (window.innerWidth < 1024) {
-      setSidebarOpen(false);
       setMobileMenuOpen(false);
     }
   }, [location.pathname]);
@@ -43,198 +62,296 @@ const DashboardLayout = () => {
     }
   };
 
-  const menuItems = {
+  const menuSections = {
     worker: [
-      { path: '/dashboard/worker', icon: FiHome, label: 'Overview' },
-      { path: '/dashboard/worker/jobs', icon: FiBriefcase, label: 'Find Work' },
-      { path: '/dashboard/worker/applications', icon: FiFileText, label: 'Applications' },
-      { path: '/dashboard/worker/profile', icon: FiUser, label: 'My Skills & Profile' },
-      { path: '/dashboard/worker/certificates', icon: FiAward, label: 'Certifications' },
-      { path: '/dashboard/worker/portfolio', icon: FiImage, label: 'My Portfolio' },
-      { path: '/dashboard/worker/reviews', icon: FiStar, label: 'Client Reviews' },
-      { path: '/dashboard/worker/messages', icon: FiMessageSquare, label: 'Messages' },
-      { path: '/dashboard/worker/notifications', icon: FiBell, label: 'Notifications' },
-      { path: '/dashboard/worker/settings', icon: FiSettings, label: 'Settings' },
+      {
+        heading: 'Work',
+        items: [
+          { path: '/dashboard/worker', icon: FiHome, label: 'Overview' },
+          { path: '/dashboard/worker/jobs', icon: FiBriefcase, label: 'Browse Jobs' },
+          { path: '/dashboard/worker/applications', icon: FiFileText, label: 'Applications' },
+          { path: '/dashboard/worker/hirings', icon: FiUserCheck, label: 'My Hirings' },
+        ],
+      },
+      {
+        heading: 'Credentials & Profile',
+        items: [
+          { path: '/dashboard/worker/profile', icon: FiUser, label: 'Skills & Profile' },
+          { path: '/dashboard/worker/certificates', icon: FiAward, label: 'Certificates' },
+          { path: '/dashboard/worker/portfolio', icon: FiImage, label: 'Work Portfolio' },
+          { path: '/dashboard/worker/reviews', icon: FiStar, label: 'Reviews' },
+        ],
+      },
+      {
+        heading: 'Account',
+        items: [
+          { path: '/dashboard/worker/messages', icon: FiMessageSquare, label: 'Messages' },
+          { path: '/dashboard/worker/notifications', icon: FiBell, label: 'Notifications' },
+          { path: '/dashboard/worker/settings', icon: FiSettings, label: 'Settings' },
+        ],
+      },
     ],
     employer: [
-      { path: '/dashboard/employer', icon: FiHome, label: 'Overview' },
-      { path: '/dashboard/employer/create-job', icon: FiPlusCircle, label: 'Post a Job' },
-      { path: '/dashboard/employer/jobs', icon: FiBriefcase, label: 'My Postings' },
-      { path: '/dashboard/employer/applications', icon: FiFileText, label: 'Applications' },
-      { path: '/dashboard/employer/workers', icon: FiUsers, label: 'Talent Scout' },
-      { path: '/dashboard/employer/reviews', icon: FiStar, label: 'Worker Reviews' },
-      { path: '/dashboard/employer/profile', icon: FiUser, label: 'Company Profile' },
-      { path: '/dashboard/employer/messages', icon: FiMessageSquare, label: 'Inbox' },
-      { path: '/dashboard/employer/notifications', icon: FiBell, label: 'Notifications' },
-      { path: '/dashboard/employer/settings', icon: FiSettings, label: 'Settings' },
+      {
+        heading: 'Hiring',
+        items: [
+          { path: '/dashboard/employer', icon: FiHome, label: 'Overview' },
+          { path: '/dashboard/employer/create-job', icon: FiPlusCircle, label: 'Post a Job' },
+          { path: '/dashboard/employer/jobs', icon: FiBriefcase, label: 'My Job Posts' },
+          { path: '/dashboard/employer/applications', icon: FiFileText, label: 'Applicants' },
+          { path: '/dashboard/employer/workers', icon: FiUsers, label: 'Find Workers' },
+          { path: '/dashboard/employer/hired', icon: FiUserCheck, label: 'Hired Workers' },
+        ],
+      },
+      {
+        heading: 'Account',
+        items: [
+          { path: '/dashboard/employer/reviews', icon: FiStar, label: 'Reviews' },
+          { path: '/dashboard/employer/profile', icon: FiUser, label: 'Company Profile' },
+          { path: '/dashboard/employer/messages', icon: FiMessageSquare, label: 'Messages' },
+          { path: '/dashboard/employer/notifications', icon: FiBell, label: 'Notifications' },
+          { path: '/dashboard/employer/settings', icon: FiSettings, label: 'Settings' },
+        ],
+      },
     ],
     admin: [
-      { path: '/dashboard/admin', icon: FiBarChart, label: 'Analytics' },
-      { path: '/dashboard/admin/users', icon: FiUsers, label: 'User Management' },
-      { path: '/dashboard/admin/certificates', icon: FiShield, label: 'Verifications' },
-      { path: '/dashboard/admin/jobs', icon: FiBriefcase, label: 'Job Moderation' },
-      { path: '/dashboard/admin/reviews', icon: FiStar, label: 'Review Moderation' },
-      { path: '/dashboard/admin/messages', icon: FiMessageSquare, label: 'Support Desk' },
-      { path: '/dashboard/admin/notifications', icon: FiBell, label: 'Notifications' },
-      { path: '/dashboard/admin/settings', icon: FiSettings, label: 'System Settings' },
-    ]
+      {
+        heading: 'Operations',
+        items: [
+          { path: '/dashboard/admin', icon: FiBarChart, label: 'Overview' },
+          { path: '/dashboard/admin/certificates', icon: FiShield, label: 'Verify Certificates' },
+          { path: '/dashboard/admin/hirings', icon: FiUserCheck, label: 'Hirings' },
+          { path: '/dashboard/admin/users', icon: FiUsers, label: 'Users' },
+          { path: '/dashboard/admin/jobs', icon: FiBriefcase, label: 'Jobs' },
+          { path: '/dashboard/admin/reviews', icon: FiStar, label: 'Reviews' },
+          { path: '/dashboard/admin/inquiries', icon: FiMail, label: 'Contact Inbox' },
+        ],
+      },
+      {
+        heading: 'System',
+        items: [
+          { path: '/dashboard/admin/messages', icon: FiMessageSquare, label: 'Support Chat' },
+          { path: '/dashboard/admin/notifications', icon: FiBell, label: 'Notifications' },
+          { path: '/dashboard/admin/settings', icon: FiSettings, label: 'Settings' },
+        ],
+      },
+    ],
   };
 
-  const currentMenu = menuItems[user?.role] || [];
+  const currentSections = menuSections[user?.role] || [];
+  const flatItems = currentSections.flatMap(s => s.items);
+
+  const isRouteActive = (itemPath) => {
+    const isOverview = itemPath === `/dashboard/${user?.role}`;
+    const isPostJob = itemPath === '/dashboard/employer/create-job' && location.pathname === '/dashboard/employer/jobs/create';
+    const isCreateAlias = itemPath === '/dashboard/employer/jobs' && location.pathname === '/dashboard/employer/jobs/create';
+    const isJobApps = itemPath === '/dashboard/employer/applications' && /^\/dashboard\/employer\/jobs\/[^/]+\/applications$/.test(location.pathname);
+    const isJobsParentOfApps = itemPath === '/dashboard/employer/jobs' && /^\/dashboard\/employer\/jobs\/[^/]+\/applications$/.test(location.pathname);
+    return (
+      isPostJob ||
+      isJobApps ||
+      location.pathname === itemPath ||
+      (!isOverview && !isCreateAlias && !isJobsParentOfApps && location.pathname.startsWith(`${itemPath}/`))
+    );
+  };
+
+  const activeItem = flatItems.find(item => isRouteActive(item.path));
 
   return (
-    <div className="flex h-screen bg-slate-50 font-sans overflow-hidden">
-      {/* Mobile Backdrop */}
+    <div className="flex h-dvh bg-[#f7f7f5] font-sans overflow-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary-700 focus:text-white focus:text-sm focus:font-semibold"
+      >
+        Skip to main content
+      </a>
+
       {mobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden backdrop-blur-sm"
+        <div
+          className="fixed inset-0 bg-stone-900/40 z-40 lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
-        ></div>
+        />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transition-all duration-300 flex flex-col ${
-          sidebarOpen ? 'w-72' : 'w-20'
+        aria-label="Dashboard navigation"
+        className={`fixed lg:static inset-y-0 left-0 z-50 bg-white border-r border-stone-200 transition-all duration-200 flex flex-col ${
+          sidebarOpen ? 'w-64' : 'w-[72px]'
         } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Brand */}
-        <div className={`h-20 flex items-center ${sidebarOpen ? 'px-6 justify-between' : 'justify-center'} border-b border-slate-100`}>
+        <div className={`h-16 flex items-center ${sidebarOpen ? 'px-5 justify-between' : 'justify-center'} border-b border-stone-200`}>
           {sidebarOpen ? (
-            <Link to="/" className="flex items-center gap-2 group">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-lg shadow-primary-500/30">
-                SC
+            <Link to="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700">
+              <img src="/logo.svg" alt="" aria-hidden="true" className="w-8 h-8 rounded-lg shrink-0" />
+              <div className="leading-none">
+                <span className="font-heading font-bold text-base text-stone-900 block">SkillConnect</span>
+                <span className="text-[11px] text-stone-500 capitalize block">{user?.role} Portal</span>
               </div>
-              <span className="font-heading font-bold text-xl text-slate-800 tracking-tight">SkillConnect</span>
             </Link>
           ) : (
-             <div className="w-10 h-10 rounded-xl bg-primary-600 flex items-center justify-center text-white font-bold">SC</div>
+            <Link to="/" aria-label="SkillConnect Home" className="rounded-lg">
+              <img src="/logo.svg" alt="" aria-hidden="true" className="w-8 h-8 rounded-lg" />
+            </Link>
           )}
-          <button 
-             onClick={() => setSidebarOpen(!sidebarOpen)}
-             className="hidden lg:flex w-6 h-6 items-center justify-center rounded-md text-slate-400 hover:text-primary-600 hover:bg-primary-50 transition-colors"
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100"
+            aria-label="Close sidebar"
           >
-            {sidebarOpen ? <FiX size={14} /> : <FiMenu size={14} />}
+            <FiX size={18} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="hidden lg:flex w-7 h-7 items-center justify-center rounded-md text-stone-400 hover:text-stone-800 hover:bg-stone-100"
+            aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+            title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          >
+            {sidebarOpen ? <FiX size={15} aria-hidden="true" /> : <FiMenu size={15} aria-hidden="true" />}
           </button>
         </div>
 
-        {/* Navigation */}
-        <div className="flex-1 overflow-y-auto py-6 px-3 space-y-1">
-          {currentMenu.map((item) => {
-            const isActive = location.pathname === item.path || (location.pathname.startsWith(item.path) && item.path !== `/dashboard/${user?.role}`);
-            
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`flex items-center gap-3 px-3 py-3 rounded-xl transition-all duration-200 group relative ${
-                  isActive
-                    ? 'bg-primary-50 text-primary-700 shadow-sm'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                {isActive && <div className="absolute left-0 w-1 h-8 bg-primary-600 rounded-r-full"></div>}
-                <item.icon size={22} className={`${isActive ? 'text-primary-600' : 'text-slate-400 group-hover:text-slate-600'} transition-colors`} />
-                <span className={`font-medium whitespace-nowrap transition-all duration-200 ${sidebarOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-10 hidden'}`}>
-                  {item.label}
-                </span>
-                
-                {/* Tooltip for collapsed state */}
-                {!sidebarOpen && (
-                  <div className="absolute left-full ml-4 px-2 py-1 bg-slate-800 text-white text-xs rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50 whitespace-nowrap">
-                    {item.label}
-                  </div>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-        
-        {/* User Mini Profile (Bottom) */}
-        <div className="border-t border-slate-100 p-4">
-          <div className={`flex items-center gap-3 ${!sidebarOpen && 'justify-center'}`}>
-             <img
-                src={user?.avatar || `https://ui-avatars.com/api/?name=${user?.name}&background=random`}
-                alt={user?.name}
-                className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
-              />
+        {/* Grouped Menu */}
+        <nav aria-label="Role menu" className="flex-1 overflow-y-auto py-4 px-3 space-y-5">
+          {currentSections.map((section) => (
+            <div key={section.heading}>
               {sidebarOpen && (
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-800 truncate">{user?.name}</p>
-                  <p className="text-xs text-slate-500 capitalize">{user?.role}</p>
-                </div>
+                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                  {section.heading}
+                </p>
               )}
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  const active = isRouteActive(item.path);
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.path}
+                      aria-current={active ? 'page' : undefined}
+                      title={!sidebarOpen ? item.label : undefined}
+                      className={`flex items-center gap-3 px-3 py-2 min-h-[40px] rounded-lg text-sm transition-colors ${
+                        active
+                          ? 'bg-primary-50 text-primary-800 font-semibold'
+                          : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900 font-medium'
+                      } ${!sidebarOpen && 'justify-center'}`}
+                    >
+                      <item.icon size={18} aria-hidden="true" className={active ? 'text-primary-700 shrink-0' : 'text-stone-400 shrink-0'} />
+                      {sidebarOpen && <span className="truncate">{item.label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom User Bar */}
+        <div className="border-t border-stone-200 p-3 space-y-2">
+          <div className={`flex items-center gap-2.5 ${!sidebarOpen && 'justify-center'}`}>
+            <img
+              src={user?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'User')}&background=047857&color=fff`}
+              alt={user?.name}
+              className="w-9 h-9 rounded-lg object-cover shrink-0"
+            />
+            {sidebarOpen && (
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-stone-900 truncate">{user?.name}</p>
+                <p className="text-[11px] text-stone-500 capitalize truncate">{user?.role}</p>
+              </div>
+            )}
           </div>
-          
-          <div className={`mt-4 grid ${sidebarOpen ? 'grid-cols-2 gap-2' : 'grid-cols-1 gap-2'}`}>
-            <button 
-              onClick={() => navigate('/')} 
-              className={`flex items-center justify-center p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors ${!sidebarOpen && 'hidden'}`}
-              title="Home"
+          <div className={`grid ${sidebarOpen ? 'grid-cols-2 gap-1.5' : 'grid-cols-1 gap-1.5'}`}>
+            {sidebarOpen && (
+              <Link
+                to="/"
+                className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 transition-colors"
+              >
+                <FiExternalLink size={14} aria-hidden="true" /> Public site
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-700 hover:bg-rose-50 transition-colors"
             >
-              <FiHome size={18} />
-            </button>
-            <button 
-              onClick={handleLogout} 
-              className={`flex items-center justify-center p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition-colors`}
-              title="Logout"
-            >
-              <FiLogOut size={18} />
+              <FiLogOut size={14} aria-hidden="true" />
+              {sidebarOpen && <span>Sign out</span>}
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-        {/* Header */}
-        <header className="h-20 bg-white border-b border-slate-200/60 sticky top-0 z-30 px-4 sm:px-8 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button 
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header className="h-16 bg-white border-b border-stone-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-lg"
+              className="lg:hidden p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-stone-600 hover:bg-stone-100 rounded-lg"
+              aria-label="Open navigation menu"
             >
-              <FiMenu size={24} />
+              <FiMenu size={20} aria-hidden="true" />
             </button>
-            
-            <form onSubmit={handleSearch} className="hidden md:flex items-center gap-2 text-slate-400 bg-slate-50 px-4 py-2 rounded-full border border-slate-200 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 transition-all">
-               <FiSearch size={18} className="text-slate-400" />
-               <input 
-                 type="text" 
-                 value={searchQuery}
-                 onChange={(e) => setSearchQuery(e.target.value)}
-                 placeholder="Search anything..." 
-                 className="bg-transparent border-none focus:outline-none text-sm text-slate-700 w-48"
-               />
-               <button type="submit" className="text-[11px] text-slate-400 bg-white border border-slate-200 hover:text-slate-700 rounded px-1.5 py-0.5">Enter</button>
+
+            <div className="hidden sm:block text-sm font-medium text-stone-500 truncate">
+              <span className="capitalize">{user?.role}</span>
+              <span className="mx-1.5 text-stone-300">/</span>
+              <span className="text-stone-900 font-semibold">{activeItem?.label || 'Dashboard'}</span>
+            </div>
+
+            <form onSubmit={handleSearch} className="hidden md:flex items-center gap-2 ml-4 bg-stone-50 px-3 py-1.5 rounded-lg border border-stone-200 focus-within:border-primary-700 focus-within:bg-white">
+              <label htmlFor="dashboard-search" className="sr-only">Search dashboard</label>
+              <FiSearch size={16} className="text-stone-400 shrink-0" aria-hidden="true" />
+              <input
+                id="dashboard-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search jobs or workers..."
+                className="bg-transparent border-none focus:outline-none text-sm text-stone-800 w-44 placeholder:text-stone-400"
+              />
             </form>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-6">
-            <Link 
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
               to={`/dashboard/${user?.role}/notifications`}
-              className="relative p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors"
-              title="Notifications"
+              className="relative p-2 min-w-[40px] min-h-[40px] flex items-center justify-center text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition-colors"
+              aria-label={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ''}`}
             >
-              <FiBell size={20} />
-              <span className="absolute top-1 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
+              <FiBell size={19} aria-hidden="true" />
+              {unreadNotifications > 0 && (
+                <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 bg-secondary-700 text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+                  {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                </span>
+              )}
             </Link>
-            
-            <div className="h-8 w-px bg-slate-200 hidden sm:block"></div>
-            
-            <div className="flex items-center gap-3">
-              <div className="text-right hidden sm:block">
-                 <p className="text-sm font-bold text-slate-800">{new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
-                 <p className="text-xs text-slate-500">Good {new Date().getHours() < 12 ? 'Morning' : 'Afternoon'}</p>
-              </div>
-            </div>
+
+            <Link
+              to={`/dashboard/${user?.role}/profile`}
+              className="flex items-center gap-2.5 p-1 sm:pr-2.5 rounded-lg hover:bg-stone-100 transition-colors"
+              title="Account Profile"
+            >
+              <img
+                src={user?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'User')}&background=047857&color=fff`}
+                alt={user?.name}
+                className="w-8 h-8 rounded-lg object-cover"
+              />
+              <span className="text-xs font-semibold text-stone-800 hidden sm:inline">{user?.name}</span>
+            </Link>
           </div>
         </header>
 
-        {/* Scrollable Content */}
-        <main className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6 lg:p-8 scroll-smooth">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 focus:outline-none">
           <div className="max-w-7xl mx-auto">
-             <Outlet />
+            <Outlet />
           </div>
         </main>
       </div>

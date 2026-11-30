@@ -15,8 +15,9 @@ build/
 .env.production
 *.local
 
-# Logs
+# Logs and runtime state
 logs/
+.run/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -35,10 +36,29 @@ Thumbs.db
 # Testing
 coverage/
 
-# Uploads (if any)
+# Databases (generated via `npm run seed`)
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+
+# Uploads
 uploads/
+backend/uploads/
+backups/
+backend/backups/
 
 # Misc
 *.zip
 *.tar.gz
+*.rpm
 .git.zip
+
+# Project reports and local tooling (not part of the app)
+startup/
+.agents/
+skills-lock.json
+
+# Private notes
+*.local.md

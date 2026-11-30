@@ -1,89 +1,100 @@
-import { FiTarget, FiEye, FiHeart, FiAward, FiUsers, FiTrendingUp } from 'react-icons/fi';
-import { motion } from 'framer-motion';
+import { useState, useEffect } from 'react';
+import { FiMapPin, FiCheckCircle } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
+import api from '../lib/axios';
 
 const About = () => {
-  const stats = [
-    { value: '1,500+', label: 'Verified Workers', icon: FiUsers },
-    { value: '500+', label: 'Active Employers', icon: FiTrendingUp },
-    { value: '3,000+', label: 'Jobs Completed', icon: FiAward },
-  ];
+  const [platformStats, setPlatformStats] = useState(null);
 
-  const values = [
-    { icon: FiTarget, title: 'Our Mission', description: 'To connect skilled workers in Tier 3 cities of Kerala with quality employment opportunities, eliminating middlemen and ensuring fair wages.' },
-    { icon: FiEye, title: 'Our Vision', description: 'To become the most trusted platform for skilled workers and employers in Kerala, fostering economic growth in smaller cities.' },
-    { icon: FiHeart, title: 'Our Values', description: 'Transparency, fairness, dignity of labor, and empowerment of workers through technology.' },
-  ];
+  useEffect(() => {
+    api.get('/stats/public')
+      .then(({ data }) => setPlatformStats(data.data))
+      .catch(() => setPlatformStats(null));
+  }, []);
 
   return (
-    <div className="py-12">
-      <div className="container-custom">
-        {/* Hero Section */}
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-16">
-          <h1 className="text-4xl md:text-5xl font-heading font-bold text-slate-900 mb-6">About SkillConnect Kerala</h1>
-          <p className="text-xl text-slate-600 max-w-3xl mx-auto">
-            Empowering skilled workers and employers across Kerala's Tier 3 cities with technology-driven solutions for better opportunities and transparent connections.
+    <div className="py-10 sm:py-12">
+      <div className="container-custom max-w-5xl">
+        <div className="mb-10">
+          <h1 className="text-3xl sm:text-4xl font-heading font-bold text-stone-900 mb-3">
+            About SkillConnect Kerala
+          </h1>
+          <p className="text-base sm:text-lg text-stone-600 max-w-3xl leading-relaxed">
+            A direct hiring directory built for Kerala&apos;s skilled trades — helping workers earn fair wages without middlemen and helping clients hire verified technicians with confidence.
           </p>
-        </motion.div>
-
-        {/* Stats */}
-        <div className="grid md:grid-cols-3 gap-8 mb-16">
-          {stats.map((stat, index) => {
-            const Icon = stat.icon;
-            return (
-              <motion.div key={index} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }} className="card text-center">
-                <Icon className="w-12 h-12 mx-auto mb-4 text-primary-600" />
-                <div className="text-4xl font-bold text-slate-900 mb-2">{stat.value}</div>
-                <div className="text-slate-600">{stat.label}</div>
-              </motion.div>
-            );
-          })}
         </div>
 
-        {/* Story Section */}
-        <div className="grid md:grid-cols-2 gap-12 items-center mb-16">
-          <motion.div initial={{ opacity: 0, x: -20 }} whileInView={{ opacity: 1, x: 0 }}>
-            <h2 className="text-3xl font-heading font-bold text-slate-900 mb-6">Our Story</h2>
-            <div className="space-y-4 text-slate-600">
-              <p>SkillConnect Kerala was born from a simple observation: talented skilled workers in Tier 3 cities often struggle to find good opportunities, while employers face challenges in finding reliable workers.</p>
-              <p>Traditional methods involving middlemen led to unfair practices, lack of transparency, and reduced wages for workers. We knew technology could solve this.</p>
-              <p>Founded in 2024, we've built a platform that directly connects workers with employers, features AI-powered certificate verification, GPS-based matching, and transparent review systems.</p>
-              <p>Today, we're proud to serve thousands of workers and employers across Kerala, helping build better livelihoods and businesses.</p>
+        {/* Metrics Strip */}
+        <div className="card mb-10 grid grid-cols-1 sm:grid-cols-3 gap-6 tabular-nums">
+          <div>
+            <div className="text-3xl font-heading font-bold text-stone-900">
+              {platformStats ? platformStats.workers.toLocaleString('en-IN') : '—'}
             </div>
-          </motion.div>
-          <motion.div initial={{ opacity: 0, x: 20 }} whileInView={{ opacity: 1, x: 0 }}>
-            <img src="https://images.unsplash.com/photo-1521791136064-7986c2920216?w=600" alt="Team" className="rounded-2xl shadow-xl" />
-          </motion.div>
-        </div>
-
-        {/* Values Section */}
-        <div className="mb-16">
-          <h2 className="text-3xl font-heading font-bold text-slate-900 text-center mb-12">Our Mission, Vision & Values</h2>
-          <div className="grid md:grid-cols-3 gap-8">
-            {values.map((value, index) => {
-              const Icon = value.icon;
-              return (
-                <motion.div key={index} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }} className="card text-center">
-                  <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Icon className="w-8 h-8 text-primary-600" />
-                  </div>
-                  <h3 className="text-xl font-heading font-bold text-slate-900 mb-3">{value.title}</h3>
-                  <p className="text-slate-600">{value.description}</p>
-                </motion.div>
-              );
-            })}
+            <div className="text-sm text-stone-600 mt-0.5">Skilled workers listed</div>
+          </div>
+          <div>
+            <div className="text-3xl font-heading font-bold text-stone-900">
+              {platformStats ? platformStats.employers.toLocaleString('en-IN') : '—'}
+            </div>
+            <div className="text-sm text-stone-600 mt-0.5">Registered employers</div>
+          </div>
+          <div>
+            <div className="text-3xl font-heading font-bold text-stone-900">
+              {platformStats ? platformStats.completedJobs.toLocaleString('en-IN') : '—'}
+            </div>
+            <div className="text-sm text-stone-600 mt-0.5">Jobs completed</div>
           </div>
         </div>
 
-        {/* CTA */}
-        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} className="bg-gradient-to-r from-primary-600 to-primary-800 text-white rounded-2xl p-8 md:p-12 text-center">
-          <h2 className="text-3xl font-heading font-bold mb-4">Ready to Join Our Community?</h2>
-          <p className="text-xl mb-8 text-primary-100">Whether you're a skilled worker or an employer, we're here to help you succeed.</p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link to="/auth/signup?role=worker" className="btn bg-white text-primary-600 hover:bg-slate-100">Join as Worker</Link>
-            <Link to="/auth/signup?role=employer" className="btn bg-white/10 hover:bg-white/20 text-white border-2 border-white">Join as Employer</Link>
+        {/* Story + Regional Commitments */}
+        <div className="grid md:grid-cols-12 gap-8 items-start mb-12">
+          <div className="md:col-span-7 space-y-4 text-sm sm:text-base text-stone-700 leading-relaxed">
+            <h2 className="text-2xl font-heading font-bold text-stone-900 mb-2">Why we built this</h2>
+            <p>
+              Across Kerala&apos;s towns and Tier 2 &amp; 3 cities, experienced electricians, plumbers, carpenters, welders, and masons rely heavily on word of mouth or informal intermediaries that take significant cuts from daily pay.
+            </p>
+            <p>
+              At the same time, homeowners and facility managers struggle to check whether a technician actually holds a valid Wireman Permit or ITI certificate, or to compare standard hourly rates upfront.
+            </p>
+            <p>
+              SkillConnect solves both problems in one transparent directory: workers present verified licenses, real project photos, and client reviews directly, while employers contact them straight through built-in messaging.
+            </p>
           </div>
-        </motion.div>
+
+          <div className="md:col-span-5 card bg-white p-6 space-y-4">
+            <h3 className="text-base font-heading font-bold text-stone-900">Core Principles</h3>
+            <ul className="space-y-3 text-sm text-stone-700">
+              <li className="flex items-start gap-2.5">
+                <FiCheckCircle className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Direct employer-to-worker connection without commission cuts</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <FiCheckCircle className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Publicly checkable ITI and trade license numbers</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <FiCheckCircle className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>District-level search spanning smaller towns across Kerala</span>
+              </li>
+            </ul>
+            <div className="pt-3 border-t border-stone-200 flex items-center gap-2 text-xs text-stone-500">
+              <FiMapPin className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Kochi · Thiruvananthapuram · Kozhikode · Thrissur · Kottayam</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Direct CTA */}
+        <div className="card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-heading font-bold text-stone-900 mb-1">Join SkillConnect Kerala</h2>
+            <p className="text-sm text-stone-600">Create a profile as a skilled worker or start hiring locally today.</p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link to="/auth/signup?role=worker" className="btn btn-primary btn-sm">Join as Worker</Link>
+            <Link to="/auth/signup?role=employer" className="btn btn-outline btn-sm">Join as Employer</Link>
+          </div>
+        </div>
       </div>
     </div>
   );

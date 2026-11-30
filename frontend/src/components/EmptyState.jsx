@@ -1,35 +1,29 @@
-import { motion } from 'framer-motion';
-
-const EmptyState = ({ 
-  icon: Icon, 
-  title, 
-  description, 
-  action, 
-  actionLabel 
+const EmptyState = ({
+  icon: Icon,
+  title,
+  description,
+  action,
+  actionLabel
 }) => {
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="flex flex-col items-center justify-center p-12 text-center"
-    >
+    <div className="flex flex-col items-center justify-center p-10 text-center bg-white rounded-xl border border-stone-200">
       {Icon && (
-        <div className="w-24 h-24 bg-slate-100 rounded-2xl flex items-center justify-center mb-6 shadow-sm">
-          <Icon className="w-12 h-12 text-slate-400" />
+        <div className="w-12 h-12 bg-stone-100 rounded-lg flex items-center justify-center mb-4">
+          <Icon className="w-6 h-6 text-stone-500" aria-hidden="true" />
         </div>
       )}
-      <h3 className="text-2xl font-heading font-bold text-slate-900 mb-2">
+      <h3 className="text-lg font-heading font-bold text-stone-900 mb-1.5">
         {title}
       </h3>
-      <p className="text-slate-500 mb-8 max-w-md leading-relaxed">
+      <p className="text-sm text-stone-600 mb-6 max-w-md leading-relaxed">
         {description}
       </p>
       {action && actionLabel && (
-        <button onClick={action} className="btn btn-primary shadow-lg">
+        <button type="button" onClick={action} className="btn btn-primary btn-sm">
           {actionLabel}
         </button>
       )}
-    </motion.div>
+    </div>
   );
 };
 

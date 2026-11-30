@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { FiTarget, FiLoader, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
-import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import aiService from '../services/aiService';
 
@@ -49,34 +48,29 @@ const AISkillGapAnalyzer = ({ currentSkills = [], targetProfession }) => {
   return (
     <div className="space-y-4">
       <button
+        type="button"
         onClick={analyzeGap}
         disabled={loading}
-        className="btn btn-primary w-full sm:w-auto"
+        className="btn btn-outline btn-sm"
       >
         {loading ? (
           <>
-            <FiLoader className="w-5 h-5 animate-spin" />
-            Analyzing...
+            <FiLoader className="w-4 h-4 animate-spin" aria-hidden="true" />
+            Reviewing skills...
           </>
         ) : (
           <>
-            <FiTarget className="w-5 h-5" />
-            Analyze Skill Gap
+            <FiTarget className="w-4 h-4" aria-hidden="true" />
+            Compare against senior trade level
           </>
         )}
       </button>
 
-      <AnimatePresence>
-        {showDetails && analysis && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="bg-white rounded-xl p-6 shadow-lg border border-slate-200 mt-4"
-          >
-            <h3 className="text-lg font-bold text-slate-800 mb-4">
-              Skill Gap Analysis for {targetProfession}
-            </h3>
+      {showDetails && analysis && (
+        <div className="bg-stone-50 rounded-xl p-5 border border-stone-200 mt-4">
+          <h3 className="text-base font-heading font-bold text-stone-900 mb-4">
+            Skill Comparison for {targetProfession}
+          </h3>
 
             {/* Strength Skills */}
             {analysis.strengthSkills && analysis.strengthSkills.length > 0 && (
@@ -155,14 +149,13 @@ const AISkillGapAnalyzer = ({ currentSkills = [], targetProfession }) => {
 
             {/* Market Outlook */}
             {analysis.marketOutlook && (
-              <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-lg p-4">
-                <h4 className="font-semibold text-slate-800 mb-2">Market Outlook</h4>
-                <p className="text-sm text-slate-700">{analysis.marketOutlook}</p>
+              <div className="bg-white border border-stone-200 rounded-lg p-4">
+                <h4 className="font-semibold text-stone-900 text-sm mb-1">Market Outlook</h4>
+                <p className="text-sm text-stone-700">{analysis.marketOutlook}</p>
               </div>
             )}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   );
 };

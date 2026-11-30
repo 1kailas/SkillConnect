@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { FiStar, FiMapPin, FiBriefcase, FiAward, FiPhone, FiMail, FiCalendar, FiArrowLeft, FiClock, FiCheckCircle, FiShare2, FiHeart, FiMessageSquare, FiExternalLink, FiX } from 'react-icons/fi';
+import { FiStar, FiMapPin, FiBriefcase, FiAward, FiFolder, FiPhone, FiMail, FiArrowLeft, FiClock, FiCheckCircle, FiShare2, FiHeart, FiMessageSquare, FiExternalLink, FiX } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import LoadingSpinner from '../components/LoadingSpinner';
 import useAuthStore from '../store/authStore';
+import HireWorkerModal from '../components/HireWorkerModal';
+import ReviewModal from '../components/ReviewModal';
+import assetUrl from '../lib/assetUrl';
 
 const WorkerProfile = () => {
   const { id } = useParams();
@@ -19,19 +22,20 @@ const WorkerProfile = () => {
   const [activeTab, setActiveTab] = useState('about');
   const [showContactModal, setShowContactModal] = useState(false);
   const [showHireModal, setShowHireModal] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [eligibleHiring, setEligibleHiring] = useState(null);
   const [isSaved, setIsSaved] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
-  const [hireDetails, setHireDetails] = useState({
-    jobTitle: '',
-    description: '',
-    startDate: '',
-    duration: '',
-    budget: ''
-  });
 
   useEffect(() => {
     fetchWorkerProfile();
+    try {
+      const saved = JSON.parse(localStorage.getItem('saved_workers') || '[]');
+      setIsSaved(Array.isArray(saved) && saved.includes(id));
+    } catch {
+      setIsSaved(false);
+    }
   }, [id]);
 
   useEffect(() => {
@@ -39,6 +43,22 @@ const WorkerProfile = () => {
       fetchReviews();
     }
   }, [activeTab, worker]);
+
+  useEffect(() => {
+    const loadReviewEligibility = async () => {
+      if (!isAuthenticated || user?.role !== 'employer' || !worker?._id) {
+        setEligibleHiring(null);
+        return;
+      }
+      try {
+        const { data } = await api.get(`/reviews/eligibility/${worker._id}`);
+        setEligibleHiring(data.data?.eligible ? data.data.hirings[0] : null);
+      } catch {
+        setEligibleHiring(null);
+      }
+    };
+    loadReviewEligibility();
+  }, [isAuthenticated, user?.role, worker?._id]);
 
   const fetchWorkerProfile = async () => {
     try {
@@ -81,7 +101,7 @@ const WorkerProfile = () => {
 
     try {
       setSendingMessage(true);
-      const { data } = await api.post('/chat', {
+      await api.post('/chat', {
         participantId: worker.userId || worker._id,
         initialMessage: contactMessage
       });
@@ -98,47 +118,26 @@ const WorkerProfile = () => {
     }
   };
 
-  const handleHire = async (e) => {
-    e.preventDefault();
-    
-    if (!isAuthenticated) {
-      toast.error('Please login to hire this worker');
-      navigate('/auth/login', { state: { from: `/workers/${id}` } });
-      return;
-    }
-
-    if (user.role !== 'employer') {
-      toast.error('Only employers can hire workers');
-      return;
-    }
-
-    try {
-      await api.post('/jobs', {
-        title: hireDetails.jobTitle,
-        description: hireDetails.description,
-        startDate: hireDetails.startDate,
-        duration: hireDetails.duration,
-        budget: hireDetails.budget,
-        assignedWorker: worker._id,
-        status: 'assigned'
-      });
-      
-      toast.success('Hire request sent successfully!');
-      setShowHireModal(false);
-      setHireDetails({ jobTitle: '', description: '', startDate: '', duration: '', budget: '' });
-    } catch (error) {
-      console.error('Error sending hire request:', error);
-      toast.error('Failed to send hire request. Please try again.');
-    }
-  };
-
   const handleSaveWorker = () => {
     if (!isAuthenticated) {
       toast.error('Please login to save workers');
       return;
     }
-    setIsSaved(!isSaved);
-    toast.success(isSaved ? 'Removed from saved workers' : 'Worker saved to your list');
+    const nextSaved = !isSaved;
+    setIsSaved(nextSaved);
+    try {
+      let saved = JSON.parse(localStorage.getItem('saved_workers') || '[]');
+      if (!Array.isArray(saved)) saved = [];
+      if (nextSaved) {
+        if (!saved.includes(id)) saved.push(id);
+      } else {
+        saved = saved.filter(workerId => workerId !== id);
+      }
+      localStorage.setItem('saved_workers', JSON.stringify(saved));
+    } catch {
+      // Non-blocking storage error
+    }
+    toast.success(nextSaved ? 'Worker saved to your list' : 'Removed from saved workers');
   };
 
   const handleShare = async () => {
@@ -209,105 +208,122 @@ const WorkerProfile = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8">
-      <div className="container mx-auto px-4 max-w-6xl">
-        {/* Back Button */}
-        <Link to="/workers" className="inline-flex items-center gap-2 text-primary-600 hover:text-primary-700 mb-6 font-medium">
-          <FiArrowLeft /> Back to Workers
-        </Link>
+    <div className="min-h-screen py-8">
+      <div className="container-custom max-w-6xl">
+        {/* Breadcrumb */}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-stone-500 mb-5">
+          <Link to="/workers" className="inline-flex items-center gap-1 hover:text-stone-900 font-medium">
+            <FiArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Workers Directory
+          </Link>
+          <span>/</span>
+          <span className="text-stone-900 font-medium truncate">{worker.name}</span>
+        </nav>
 
         {/* Profile Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="card mb-6"
-        >
+        <div className="card mb-6">
           <div className="flex flex-col lg:flex-row gap-6">
             <div className="flex-shrink-0">
-              <div className="w-32 h-32 rounded-2xl bg-gradient-to-br from-primary-500 to-secondary-500 flex items-center justify-center text-white font-bold text-5xl shadow-lg">
-                {worker.name?.charAt(0).toUpperCase() || 'W'}
+              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-primary-50 text-primary-800 border border-primary-200 flex items-center justify-center font-bold text-4xl overflow-hidden">
+                {worker.avatar ? (
+                  <img src={worker.avatar} alt={worker.name} className="w-full h-full object-cover" />
+                ) : (
+                  worker.name?.charAt(0).toUpperCase() || 'W'
+                )}
               </div>
             </div>
 
             <div className="flex-1">
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
                 <div>
-                  <div className="flex items-center gap-3 mb-2">
-                    <h1 className="text-3xl font-heading font-bold text-slate-900">{worker.name}</h1>
+                  <div className="flex items-center gap-2.5 mb-1.5 flex-wrap">
+                    <h1 className="text-2xl sm:text-3xl font-heading font-bold text-stone-900">{worker.name}</h1>
                     {worker.isVerified && (
-                      <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full text-xs font-semibold flex items-center gap-1">
-                        <FiCheckCircle /> Verified
+                      <span className="badge badge-success">
+                        <FiCheckCircle className="w-3.5 h-3.5" aria-hidden="true" /> Verified
                       </span>
                     )}
                   </div>
-                  <p className="text-xl text-primary-600 font-semibold mb-3">{worker.profession}</p>
+                  <p className="text-lg text-primary-800 font-semibold mb-3">{worker.profession}</p>
                   
-                  <div className="flex flex-wrap gap-4 text-sm text-slate-600">
-                    <div className="flex items-center gap-2">
-                      <FiMapPin className="text-primary-500" />
+                  <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-stone-600 tabular-nums">
+                    <div className="flex items-center gap-1.5">
+                      <FiMapPin className="text-stone-400" aria-hidden="true" />
                       <span>{worker.location?.city || 'Location not specified'}, {worker.location?.state || 'Kerala'}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <FiBriefcase className="text-primary-500" />
+                    <div className="flex items-center gap-1.5">
+                      <FiBriefcase className="text-stone-400" aria-hidden="true" />
                       <span>{worker.experience || 0} years experience</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <FiStar className="text-amber-500 fill-amber-500" />
-                      <span className="font-semibold">{Number(ratingValue).toFixed(1)}</span>
-                      <span className="text-slate-500">({reviewCount} reviews)</span>
+                    <div className="flex items-center gap-1.5">
+                      <FiStar className="text-amber-500 fill-amber-500" aria-hidden="true" />
+                      <span className="font-semibold text-stone-900">{Number(ratingValue).toFixed(1)}</span>
+                      <span className="text-stone-500">({reviewCount} reviews)</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <FiClock className="text-primary-500" />
-                      <span className={worker.availability?.status === 'available' || worker.isActive ? 'text-emerald-600 font-medium' : 'text-slate-500'}>
+                    <div className="flex items-center gap-1.5">
+                      <FiClock className="text-stone-400" aria-hidden="true" />
+                      <span className={worker.availability?.status === 'available' || worker.isActive ? 'text-emerald-700 font-medium' : 'text-stone-500'}>
                         {worker.availability?.status === 'available' || worker.isActive ? 'Available Now' : 'Currently Busy'}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <div className="text-3xl font-bold text-slate-900">₹{worker.hourlyRate || 500}/hr</div>
-                  <div className="text-sm text-slate-500">Hourly Rate</div>
-                  <div className="text-sm text-emerald-600 font-medium mt-1">
+                <div className="sm:text-right tabular-nums">
+                  <div className="text-2xl sm:text-3xl font-bold text-stone-900">₹{worker.hourlyRate || 500}/hr</div>
+                  <div className="text-xs text-stone-500">Hourly Rate</div>
+                  <div className="text-xs text-emerald-700 font-medium mt-1">
                     {worker.completedJobs || 0} jobs completed
                   </div>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-2.5">
                 <button 
+                  type="button"
                   onClick={() => setShowContactModal(true)}
                   className="btn btn-primary"
                 >
-                  <FiMessageSquare /> Send Message
+                  <FiMessageSquare aria-hidden="true" /> Send Message
                 </button>
+                {isAuthenticated && user?.role === 'employer' && (
+                  <button 
+                    type="button"
+                    onClick={() => setShowHireModal(true)}
+                    className="btn btn-secondary"
+                  >
+                    <FiBriefcase aria-hidden="true" /> Hire Now
+                  </button>
+                )}
+                {!isAuthenticated && (
+                  <Link to="/auth/login" className="btn btn-secondary">
+                    <FiBriefcase aria-hidden="true" /> Log in as employer to hire
+                  </Link>
+                )}
                 <button 
-                  onClick={() => setShowHireModal(true)}
-                  className="btn btn-secondary"
-                >
-                  <FiBriefcase /> Hire Now
-                </button>
-                <button 
+                  type="button"
                   onClick={handleSaveWorker}
-                  className={`btn ${isSaved ? 'btn-primary' : 'btn-ghost'}`}
+                  aria-label={isSaved ? 'Remove from saved workers' : 'Save worker'}
+                  className={`btn ${isSaved ? 'btn-primary' : 'btn-outline'}`}
                 >
-                  <FiHeart className={isSaved ? 'fill-current' : ''} />
+                  <FiHeart className={isSaved ? 'fill-current' : ''} aria-hidden="true" />
                 </button>
                 <button 
+                  type="button"
                   onClick={handleShare}
-                  className="btn btn-ghost"
+                  aria-label="Share worker profile"
+                  className="btn btn-outline"
                 >
-                  <FiShare2 />
+                  <FiShare2 aria-hidden="true" />
                 </button>
               </div>
             </div>
           </div>
-        </motion.div>
+        </div>
 
         {/* Tabs */}
         <div className="card mb-6 overflow-hidden">
-          <div className="flex gap-1 border-b border-slate-200 overflow-x-auto pb-px">
+          <div className="flex flex-wrap gap-1 border-b border-slate-200 pb-px">
             {tabs.map(tab => (
               <button
                 key={tab.id}
@@ -333,7 +349,7 @@ const WorkerProfile = () => {
         {/* Tab Content */}
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
-            <AnimatePresence mode="wait">
+            <>
               {activeTab === 'about' && (
                 <motion.div
                   key="about"
@@ -422,8 +438,13 @@ const WorkerProfile = () => {
                             <div className="flex items-start justify-between mb-2">
                               <h3 className="font-semibold text-slate-900">{skillName}</h3>
                               {skillProof && skillProof !== 'none' && (
-                                <span className="text-xs px-2 py-1 bg-emerald-50 text-emerald-700 rounded-full flex items-center gap-1">
-                                  {skillProof === 'certificate' ? '🏆' : '📁'} Verified
+                                <span className="text-xs px-2 py-1 bg-emerald-50 text-emerald-700 rounded-full flex items-center gap-1 font-medium">
+                                  {skillProof === 'certificate' ? (
+                                    <FiAward className="w-3.5 h-3.5" aria-hidden="true" />
+                                  ) : (
+                                    <FiFolder className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                  Verified
                                 </span>
                               )}
                             </div>
@@ -477,6 +498,11 @@ const WorkerProfile = () => {
                               <div>
                                 <h4 className="font-semibold text-slate-900">{cert.title || cert.name}</h4>
                                 <p className="text-sm text-slate-600">{cert.issuer || cert.issuedBy}</p>
+                                {cert.certificateId && (
+                                  <Link to={`/verify-certificate?id=${encodeURIComponent(cert.certificateId)}`} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline">
+                                    Certificate no. {cert.certificateId} <FiExternalLink aria-hidden="true" />
+                                  </Link>
+                                )}
                               </div>
                               {cert.isVerified && (
                                 <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full text-xs font-medium flex items-center gap-1">
@@ -522,7 +548,7 @@ const WorkerProfile = () => {
                         >
                           {item.imageUrl || item.image ? (
                             <img 
-                              src={item.imageUrl || item.image} 
+                              src={assetUrl(item.imageUrl || item.image)} 
                               alt={item.title}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
@@ -596,6 +622,19 @@ const WorkerProfile = () => {
                     </div>
                   </div>
 
+                  <div className="flex justify-between items-center px-1">
+                    <h3 className="text-lg font-bold text-slate-900">Worker Reviews</h3>
+                    {user?.role === 'employer' && user?._id !== worker._id && (
+                      eligibleHiring ? (
+                        <button onClick={() => setShowReviewModal(true)} className="btn btn-sm btn-primary flex items-center gap-1.5">
+                          <FiStar /> Write a Review
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-500">Reviews can be left after a completed hiring</span>
+                      )
+                    )}
+                  </div>
+
                   {/* Reviews List */}
                   {reviewsLoading ? (
                     <div className="card py-8">
@@ -647,7 +686,7 @@ const WorkerProfile = () => {
                   )}
                 </motion.div>
               )}
-            </AnimatePresence>
+            </>
           </div>
 
           {/* Sidebar */}
@@ -667,6 +706,9 @@ const WorkerProfile = () => {
                     <FiMail className="text-primary-500 flex-shrink-0" />
                     <span className="break-all">{worker.email}</span>
                   </a>
+                )}
+                {!worker.phone && !worker.email && (
+                  <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Contact details are shared after you hire this worker.</p>
                 )}
                 {worker.location?.address && (
                   <div className="flex items-start gap-3 text-slate-700">
@@ -693,12 +735,14 @@ const WorkerProfile = () => {
                   <span className="text-xl font-bold text-slate-900">{worker.completedJobs || 0}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-600">Response Rate</span>
-                  <span className="text-xl font-bold text-emerald-600">95%</span>
+                  <span className="text-slate-600">Verification</span>
+                  <span className={`text-sm font-bold ${worker.isVerified ? 'text-emerald-600' : 'text-slate-600'}`}>
+                    {worker.isVerified ? 'Verified Pro' : 'Standard'}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-600">Avg Response Time</span>
-                  <span className="text-xl font-bold text-slate-900">2 hrs</span>
+                  <span className="text-slate-600">Experience</span>
+                  <span className="text-xl font-bold text-slate-900">{worker.experience || 0} yrs</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600">Member Since</span>
@@ -715,7 +759,13 @@ const WorkerProfile = () => {
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                   : 'bg-slate-100 text-slate-700 border border-slate-200'
               }`}>
-                {worker.availability?.status === 'available' || worker.isActive ? '✓ Available for Work' : 'Currently Unavailable'}
+                {worker.availability?.status === 'available' || worker.isActive ? (
+                  <span className="inline-flex items-center justify-center gap-1.5">
+                    <FiCheckCircle className="w-4 h-4" aria-hidden="true" /> Available for Work
+                  </span>
+                ) : (
+                  'Currently Unavailable'
+                )}
               </div>
               
               {worker.availability?.workingHours && (
@@ -780,96 +830,23 @@ const WorkerProfile = () => {
       </AnimatePresence>
 
       {/* Hire Modal */}
-      <AnimatePresence>
-        {showHireModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-            onClick={() => setShowHireModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white rounded-2xl p-6 max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-bold text-slate-900">Hire {worker.name}</h3>
-                <button onClick={() => setShowHireModal(false)} className="text-slate-400 hover:text-slate-600">
-                  <FiX className="w-5 h-5" />
-                </button>
-              </div>
-              <form onSubmit={handleHire}>
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Job Title *</label>
-                    <input
-                      type="text"
-                      value={hireDetails.jobTitle}
-                      onChange={e => setHireDetails({...hireDetails, jobTitle: e.target.value})}
-                      className="input"
-                      placeholder="e.g., Kitchen Renovation"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Job Description *</label>
-                    <textarea
-                      value={hireDetails.description}
-                      onChange={e => setHireDetails({...hireDetails, description: e.target.value})}
-                      className="input min-h-[100px]"
-                      placeholder="Describe the work you need done..."
-                      required
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Start Date</label>
-                      <input
-                        type="date"
-                        value={hireDetails.startDate}
-                        onChange={e => setHireDetails({...hireDetails, startDate: e.target.value})}
-                        className="input"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Duration</label>
-                      <input
-                        type="text"
-                        value={hireDetails.duration}
-                        onChange={e => setHireDetails({...hireDetails, duration: e.target.value})}
-                        className="input"
-                        placeholder="e.g., 3 days"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Budget (₹)</label>
-                    <input
-                      type="number"
-                      value={hireDetails.budget}
-                      onChange={e => setHireDetails({...hireDetails, budget: e.target.value})}
-                      className="input"
-                      placeholder="Your budget"
-                    />
-                  </div>
-                </div>
-                <div className="flex gap-3 mt-6">
-                  <button type="button" onClick={() => setShowHireModal(false)} className="btn btn-ghost flex-1">
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary flex-1">
-                    <FiBriefcase /> Send Hire Request
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ReviewModal
+        isOpen={showReviewModal}
+        onClose={() => setShowReviewModal(false)}
+        hiring={eligibleHiring}
+        reviewee={{ _id: worker._id, name: worker.name, role: 'worker' }}
+        onSuccess={() => {
+          setEligibleHiring(null);
+          fetchReviews();
+          fetchWorkerProfile();
+        }}
+      />
+
+      <HireWorkerModal
+        isOpen={showHireModal}
+        worker={worker}
+        onClose={() => setShowHireModal(false)}
+      />
     </div>
   );
 };

@@ -4,6 +4,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
+import { showApplyError } from '../lib/applyErrorToast.jsx';
 import LoadingSpinner from '../components/LoadingSpinner';
 import useAuthStore from '../store/authStore';
 
@@ -67,19 +68,43 @@ const JobDetails = () => {
       fetchJob(); // Refresh to update applicant count
     } catch (error) {
       console.error('Error applying:', error);
-      toast.error(error.response?.data?.message || 'Failed to submit application');
+      showApplyError(error, navigate);
     } finally {
       setApplying(false);
     }
   };
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('saved_jobs') || '[]');
+      if (Array.isArray(saved) && saved.includes(id)) {
+        setIsSaved(true);
+      }
+    } catch (err) {
+      console.warn('Failed to read saved_jobs from storage:', err);
+    }
+  }, [id]);
 
   const handleSave = () => {
     if (!isAuthenticated) {
       toast.error('Please login to save jobs');
       return;
     }
-    setIsSaved(!isSaved);
-    toast.success(isSaved ? 'Job removed from saved' : 'Job saved successfully');
+    const nextSaved = !isSaved;
+    setIsSaved(nextSaved);
+    try {
+      let saved = JSON.parse(localStorage.getItem('saved_jobs') || '[]');
+      if (!Array.isArray(saved)) saved = [];
+      if (nextSaved) {
+        if (!saved.includes(id)) saved.push(id);
+      } else {
+        saved = saved.filter(jobId => jobId !== id);
+      }
+      localStorage.setItem('saved_jobs', JSON.stringify(saved));
+    } catch (err) {
+      console.warn('Failed to update saved_jobs in storage:', err);
+    }
+    toast.success(nextSaved ? 'Job saved to your bookmarks' : 'Job removed from bookmarks');
   };
 
   const handleShare = async () => {
@@ -167,36 +192,55 @@ const JobDetails = () => {
     : [];
   const benefits = Array.isArray(job.benefits) ? job.benefits : [];
   const applicantCount = Array.isArray(job.applicants) ? job.applicants.length : (Number(job.applicantCount) || 0);
+  const hasApplied = Boolean(
+    isAuthenticated &&
+    user?.role === 'worker' &&
+    Array.isArray(job.applicants) &&
+    job.applicants.some(app => {
+      const workerId = typeof app.worker === 'object' && app.worker !== null ? app.worker._id : app.worker;
+      return String(workerId) === String(user?._id);
+    })
+  );
+  const experienceRequired = job.requirements?.experience ?? job.experience ?? job.experienceRequired ?? 0;
+  const durationLabel = typeof job.duration === 'string'
+    ? job.duration
+    : job.duration?.value
+      ? `${job.duration.value} ${job.duration.unit || 'days'}`
+      : 'Flexible';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <Link to="/jobs" className="inline-flex items-center gap-2 text-primary-600 hover:text-primary-700 mb-6 font-medium">
-        <FiArrowLeft /> Back to Jobs
-      </Link>
+    <div className="container-custom py-8">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-stone-500 mb-5">
+        <Link to="/jobs" className="hover:text-stone-900 font-medium inline-flex items-center gap-1">
+          <FiArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Open Jobs
+        </Link>
+        <span>/</span>
+        <span className="text-stone-900 font-medium truncate">{job.title}</span>
+      </nav>
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="card">
+          <div className="card">
             <div className="flex items-start gap-4 mb-6">
-              <div className="w-16 h-16 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-xl flex items-center justify-center text-white font-bold text-2xl shadow-lg">
+              <div className="w-14 h-14 bg-primary-50 text-primary-800 border border-primary-200 rounded-xl flex items-center justify-center font-bold text-xl shrink-0">
                 {(job.employer?.companyName || job.company || 'C').charAt(0)}
               </div>
-              <div className="flex-1">
-                <h1 className="text-2xl md:text-3xl font-heading font-bold text-slate-900 mb-2">{job.title}</h1>
-                <div className="flex items-center gap-2 mb-2 flex-wrap">
-                  <h2 className="text-lg text-slate-700 font-medium">{job.employer?.companyName || job.company || 'Company'}</h2>
+              <div className="flex-1 min-w-0">
+                <h1 className="text-2xl md:text-3xl font-heading font-bold text-stone-900 mb-1.5">{job.title}</h1>
+                <div className="flex items-center gap-2 mb-2.5 flex-wrap">
+                  <h2 className="text-base text-stone-700 font-medium">{job.employer?.companyName || job.company || 'Employer'}</h2>
                   {(job.employer?.rating?.average || job.companyRating) && (
-                    <div className="flex items-center gap-1 text-amber-500">
-                      <FiStar className="w-4 h-4 fill-amber-400" />
-                      <span className="text-sm font-medium text-slate-900">{(job.employer?.rating?.average || job.companyRating).toFixed(1)}</span>
+                    <div className="flex items-center gap-1 text-amber-500 tabular-nums">
+                      <FiStar className="w-4 h-4 fill-amber-400" aria-hidden="true" />
+                      <span className="text-sm font-medium text-stone-900">{(job.employer?.rating?.average || job.companyRating).toFixed(1)}</span>
                     </div>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <span className="badge bg-primary-100 text-primary-700">{job.category}</span>
-                  <span className="badge bg-slate-100 text-slate-700">{job.type || 'Full-time'}</span>
+                  <span className="badge badge-primary capitalize">{job.category}</span>
+                  <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-stone-100 text-stone-700 capitalize">{(job.jobType || job.type || 'full-time').replace(/-/g, ' ')}</span>
                   {job.status && (
-                    <span className={`badge ${job.status === 'open' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                    <span className={`badge ${job.status === 'open' ? 'badge-success' : 'bg-stone-100 text-stone-600 ring-stone-200'}`}>
                       {job.status.charAt(0).toUpperCase() + job.status.slice(1)}
                     </span>
                   )}
@@ -219,7 +263,7 @@ const JobDetails = () => {
               </div>
               <div className="flex items-center gap-3 text-slate-700">
                 <FiClock className="w-5 h-5 text-primary-500" />
-                <span>Duration: {job.duration?.value ? `${job.duration.value} ${job.duration.unit || 'days'}` : 'Not specified'}</span>
+                <span>Duration: {durationLabel}</span>
               </div>
               <div className="flex items-center gap-3 text-slate-700">
                 <FiCalendar className="w-5 h-5 text-primary-500" />
@@ -231,7 +275,7 @@ const JobDetails = () => {
               </div>
               <div className="flex items-center gap-3 text-slate-700">
                 <FiBriefcase className="w-5 h-5 text-primary-500" />
-                <span>{job.experience || job.experienceRequired || '0'} years experience</span>
+                <span>{experienceRequired} years experience</span>
               </div>
             </div>
 
@@ -280,15 +324,21 @@ const JobDetails = () => {
                 </div>
               )}
             </div>
-          </motion.div>
+          </div>
         </div>
 
         <div className="lg:col-span-1">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card sticky top-6 space-y-4">
+          <div className="card sticky top-20 space-y-4">
             {job.status === 'open' && (
-              <button onClick={() => setShowApplyModal(true)} className="btn btn-primary w-full">
-                Apply Now
-              </button>
+              hasApplied ? (
+                <Link to="/dashboard/worker/applications" className="btn btn-outline w-full text-emerald-700 border-emerald-300 bg-emerald-50">
+                  <FiCheckCircle /> Already Applied · Track Status
+                </Link>
+              ) : (
+                <button onClick={() => setShowApplyModal(true)} className="btn btn-primary w-full">
+                  Apply Now
+                </button>
+              )
             )}
             <div className="flex gap-2">
               <button onClick={handleSave} className={`btn flex-1 ${isSaved ? 'btn-primary' : 'btn-outline'}`}>
@@ -322,6 +372,9 @@ const JobDetails = () => {
                     <span className="text-sm">{job.employer.email}</span>
                   </a>
                 )}
+                {!job.employer?.phone && !job.employer?.email && (
+                  <p className="rounded-lg bg-stone-50 p-3 text-sm text-stone-600">Apply to see employer contact details when the platform can share them.</p>
+                )}
                 {job.employer?.website && (
                   <a href={job.employer.website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-slate-700 hover:text-primary-600 transition">
                     <FiGlobe className="w-4 h-4" />
@@ -335,10 +388,10 @@ const JobDetails = () => {
               <p className="text-xs text-slate-500">Posted {getTimeAgo(job.createdAt)}</p>
               <p className="text-xs text-slate-500 mt-1">{applicantCount} applicant{applicantCount !== 1 ? 's' : ''}</p>
               {job.deadline && (
-                <p className="text-xs text-amber-600 mt-1 font-medium">Apply by {formatDate(job.deadline)}</p>
+                <p className="text-xs text-amber-700 mt-1 font-medium">Apply by {formatDate(job.deadline)}</p>
               )}
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
 

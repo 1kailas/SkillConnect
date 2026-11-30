@@ -1,17 +1,19 @@
 import { useState, useEffect } from 'react';
-import { FiBriefcase, FiPlus, FiEdit2, FiTrash2, FiEye, FiUsers, FiClock } from 'react-icons/fi';
+import { FiBriefcase, FiPlus, FiEdit2, FiTrash2, FiUsers, FiClock, FiExternalLink } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
-import useAuthStore from '../../../store/authStore';
+import LoadingSpinner from '../../../components/LoadingSpinner';
+import ConfirmModal from '../../../components/ConfirmModal';
 
 const Jobs = () => {
-  const { user } = useAuthStore();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchJobs();
@@ -19,10 +21,8 @@ const Jobs = () => {
 
   const fetchJobs = async () => {
     try {
-      const { data } = await api.get('/jobs');
-      // Filter jobs by current employer
-      const myJobs = data.data.filter(job => job.employer?._id === user?._id || job.employer === user?._id);
-      setJobs(myJobs);
+      const { data } = await api.get('/jobs', { params: { employer: 'me', limit: 100 } });
+      setJobs(data.data || []);
     } catch (error) {
       console.error('Error fetching jobs:', error);
       toast.error('Failed to load jobs');
@@ -32,36 +32,44 @@ const Jobs = () => {
   };
 
   const filteredJobs = jobs.filter(job => {
-    const matchesStatus = filterStatus === 'all' || job.status === filterStatus;
-    const matchesSearch = job.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                         job.category.toLowerCase().includes(searchTerm.toLowerCase());
+    let matchesStatus = filterStatus === 'all';
+    if (filterStatus === 'active') {
+      matchesStatus = ['open', 'active', 'in-progress'].includes(job.status);
+    } else if (filterStatus !== 'all') {
+      matchesStatus = job.status === filterStatus;
+    }
+    const matchesSearch = job.title?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                         job.category?.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesStatus && matchesSearch;
   });
 
   const stats = [
-    { label: 'Total Jobs', value: jobs.length, color: 'text-primary-600', bgColor: 'bg-primary-50' },
-    { label: 'Active', value: jobs.filter(j => j.status === 'open' || j.status === 'active' || j.status === 'in-progress').length, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
-    { label: 'Total Applicants', value: jobs.reduce((sum, j) => sum + (Array.isArray(j.applicants) ? j.applicants.length : (Number(j.applicants) || 0)), 0), color: 'text-purple-600', bgColor: 'bg-purple-50' },
+    { label: 'Total Jobs', value: jobs.length, color: 'text-primary-700', bgColor: 'bg-primary-50' },
+    { label: 'Active', value: jobs.filter(j => ['open', 'active', 'in-progress'].includes(j.status)).length, color: 'text-emerald-700', bgColor: 'bg-emerald-50' },
+    { label: 'Total Applicants', value: jobs.reduce((sum, j) => sum + (Array.isArray(j.applicants) ? j.applicants.length : (Number(j.applicants) || 0)), 0), color: 'text-secondary-700', bgColor: 'bg-secondary-50' },
   ];
 
   const statusConfig = {
     open: { label: 'Open', color: 'bg-emerald-100 text-emerald-700' },
-    'in-progress': { label: 'In Progress', color: 'bg-primary-100 text-primary-700' },
-    completed: { label: 'Completed', color: 'bg-purple-100 text-purple-700' },
+    'in-progress': { label: 'In Progress', color: 'bg-primary-100 text-primary-800' },
+    completed: { label: 'Completed', color: 'bg-blue-100 text-blue-700' },
     cancelled: { label: 'Cancelled', color: 'bg-rose-100 text-rose-700' },
     closed: { label: 'Closed', color: 'bg-slate-100 text-slate-700' },
   };
 
-  const handleDelete = async (jobId) => {
-    if (window.confirm('Are you sure you want to delete this job posting?')) {
-      try {
-        await api.delete(`/jobs/${jobId}`);
-        setJobs(jobs.filter(job => job._id !== jobId));
-        toast.success('Job deleted successfully!');
-      } catch (error) {
-        console.error('Error deleting job:', error);
-        toast.error('Failed to delete job');
-      }
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      setDeleting(true);
+      await api.delete(`/jobs/${deleteTarget._id}`);
+      setJobs(jobs.filter(job => job._id !== deleteTarget._id));
+      toast.success('Job deleted successfully!');
+      setDeleteTarget(null);
+    } catch (error) {
+      console.error('Error deleting job:', error);
+      toast.error('Failed to delete job');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -85,11 +93,7 @@ const Jobs = () => {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="w-16 h-16 border-4 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <LoadingSpinner text="Loading your job postings..." />;
   }
 
   return (
@@ -104,7 +108,7 @@ const Jobs = () => {
         </Link>
       </div>
 
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {stats.map((stat, index) => (
           <motion.div key={index} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }} className="card">
             <div className={`w-12 h-12 rounded-lg ${stat.bgColor} flex items-center justify-center mb-3`}>
@@ -126,11 +130,11 @@ const Jobs = () => {
             className="input flex-1"
           />
           <div className="flex gap-2 flex-wrap">
-            {['all', 'active', 'closed', 'draft'].map(status => (
+            {['all', 'active', 'open', 'in-progress', 'completed', 'closed'].map(status => (
               <button
                 key={status}
                 onClick={() => setFilterStatus(status)}
-                className={`px-4 py-2 rounded-lg font-medium transition capitalize whitespace-nowrap ${
+                className={`px-3 py-1.5 sm:px-4 sm:py-2 text-sm rounded-lg font-medium transition capitalize whitespace-nowrap ${
                   filterStatus === status
                     ? 'bg-primary-600 text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -143,64 +147,69 @@ const Jobs = () => {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredJobs.map((job, index) => (
           <motion.div
             key={job._id}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.05 }}
-            className="card"
+            className="card flex flex-col justify-between h-full"
           >
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-start gap-3">
-                <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center">
-                  <FiBriefcase className="w-6 h-6 text-primary-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-900 mb-1">{job.title}</h3>
-                  <div className="flex flex-wrap gap-2 text-sm text-slate-600">
-                    <span>{job.category}</span>
-                    <span>•</span>
-                    <span>{formatLocation(job.location)}</span>
+            <div>
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                    <FiBriefcase className="w-6 h-6 text-primary-600" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-slate-900 mb-1">{job.title}</h3>
+                    <div className="flex flex-wrap gap-2 text-sm text-slate-600">
+                      <span>{job.category}</span>
+                      <span>•</span>
+                      <span>{formatLocation(job.location)}</span>
+                    </div>
                   </div>
                 </div>
+                <span className={`badge ${statusConfig[job.status || 'open']?.color || 'bg-slate-100 text-slate-700'}`}>
+                  {statusConfig[job.status || 'open']?.label || job.status}
+                </span>
               </div>
-              <span className={`badge ${statusConfig[job.status || 'open'].color}`}>
-                {statusConfig[job.status || 'open']?.label || job.status}
-              </span>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3 mb-4 text-sm">
-              <div className="bg-primary-50 p-3 rounded-lg">
-                <div className="flex items-center gap-2 text-primary-600 mb-1">
-                  <FiUsers className="w-4 h-4" />
-                  <span className="font-medium">Applicants</span>
+              <div className="grid grid-cols-2 gap-3 mb-4 text-sm">
+                <div className="bg-primary-50 p-3 rounded-lg">
+                  <div className="flex items-center gap-2 text-primary-600 mb-1">
+                    <FiUsers className="w-4 h-4" />
+                    <span className="font-medium">Applicants</span>
+                  </div>
+                  <div className="text-xl font-bold text-primary-900">{job.applicants?.length || 0}</div>
                 </div>
-                <div className="text-xl font-bold text-primary-900">{job.applicants?.length || 0}</div>
-              </div>
-              <div className="bg-purple-50 p-3 rounded-lg">
-                <div className="flex items-center gap-2 text-purple-600 mb-1">
-                  <FiClock className="w-4 h-4" />
-                  <span className="font-medium">Posted</span>
+                <div className="bg-slate-50 border border-slate-200/70 p-3 rounded-lg">
+                  <div className="flex items-center gap-2 text-slate-600 mb-1">
+                    <FiClock className="w-4 h-4" aria-hidden="true" />
+                    <span className="font-medium">Posted</span>
+                  </div>
+                  <div className="text-sm font-bold tabular-nums text-slate-900">{new Date(job.createdAt).toLocaleDateString()}</div>
                 </div>
-                <div className="text-sm font-bold text-purple-900">{new Date(job.createdAt).toLocaleDateString()}</div>
+              </div>
+
+              <div className="space-y-2 text-sm text-slate-600 mb-4">
+                <p><span className="font-medium">Type:</span> {job.jobType}</p>
+                <p><span className="font-medium">Salary:</span> {formatSalary(job)}</p>
               </div>
             </div>
 
-            <div className="space-y-2 text-sm text-slate-600 mb-4">
-              <p><span className="font-medium">Type:</span> {job.jobType}</p>
-              <p><span className="font-medium">Salary:</span> {formatSalary(job)}</p>
-            </div>
-
-            <div className="flex gap-2">
+            <div className="flex gap-2 mt-auto pt-4 border-t border-slate-100">
               <Link to={`/dashboard/employer/jobs/${job._id}/applications`} className="btn btn-primary flex-1 text-sm">
                 <FiUsers /> View Applicants
               </Link>
-              <Link to={`/dashboard/employer/jobs/${job._id}/edit`} className="btn btn-outline text-sm">
+              <Link to={`/jobs/${job._id}`} className="btn btn-outline text-sm" title="View Public Listing">
+                <FiExternalLink />
+              </Link>
+              <Link to={`/dashboard/employer/jobs/${job._id}/edit`} className="btn btn-outline text-sm" title="Edit Job">
                 <FiEdit2 />
               </Link>
-              <button onClick={() => handleDelete(job._id)} className="btn btn-outline text-rose-600 hover:text-rose-700 hover:border-rose-600 text-sm">
+              <button onClick={() => setDeleteTarget(job)} className="btn btn-outline text-rose-600 hover:text-rose-700 hover:border-rose-600 text-sm" title="Delete Job">
                 <FiTrash2 />
               </button>
             </div>
@@ -222,6 +231,16 @@ const Jobs = () => {
           </Link>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete Job Posting"
+        message={`Are you sure you want to permanently delete "${deleteTarget?.title}"?`}
+        confirmLabel="Delete Job"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { FiStar, FiMessageSquare, FiClock } from 'react-icons/fi';
+import { FiStar, FiMessageSquare, FiClock, FiThumbsUp } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 
 const ReviewCard = ({ review }) => {
@@ -83,8 +82,8 @@ const ReviewCard = ({ review }) => {
 
           {review.helpful !== undefined && (
             <div className="flex items-center gap-4 mt-4 pt-4 border-t">
-              <button className="text-sm text-slate-600 hover:text-primary-600 transition">
-                👍 Helpful ({review.helpful})
+              <button type="button" className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-primary-700 transition">
+                <FiThumbsUp className="w-4 h-4" aria-hidden="true" /> Helpful ({review.helpful})
               </button>
               <button className="text-sm text-slate-600 hover:text-slate-900 transition">
                 Report

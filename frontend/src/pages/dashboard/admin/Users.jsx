@@ -1,14 +1,21 @@
 import { useState, useEffect } from 'react';
-import { FiUsers, FiSearch, FiCheckCircle, FiXCircle, FiFilter } from 'react-icons/fi';
+import { useSearchParams } from 'react-router-dom';
+import { FiSearch, FiCheckCircle, FiXCircle } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
 import LoadingSpinner from '../../../components/LoadingSpinner';
 
 const AdminUsers = () => {
+  const [searchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchParams.get('search') || '');
+
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) setSearch(q);
+  }, [searchParams]);
 
   useEffect(() => {
     fetchUsers();
@@ -118,10 +125,10 @@ const AdminUsers = () => {
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${
                         user.role === 'admin'
-                          ? 'bg-purple-100 text-purple-700'
+                          ? 'bg-secondary-100 text-secondary-800'
                           : user.role === 'employer'
-                          ? 'bg-blue-100 text-blue-700'
-                          : 'bg-emerald-100 text-emerald-700'
+                          ? 'bg-blue-100 text-blue-800'
+                          : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
                       {user.role}

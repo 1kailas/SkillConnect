@@ -1,22 +1,32 @@
 import { useState, useEffect } from 'react';
-import { FiSearch, FiMapPin, FiStar, FiBriefcase, FiPhone, FiMail, FiMessageSquare } from 'react-icons/fi';
-import { Link, useNavigate } from 'react-router-dom';
+import { FiSearch, FiMapPin, FiStar, FiBriefcase, FiMessageSquare, FiMap, FiUserCheck } from 'react-icons/fi';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
+import LoadingSpinner from '../../../components/LoadingSpinner';
+import HireWorkerModal from '../../../components/HireWorkerModal';
 
 const Workers = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hireTarget, setHireTarget] = useState(null);
+  const [filters, setFilters] = useState({
+    search: searchParams.get('search') || '',
+    profession: '',
+    minRating: '',
+    availability: '',
+    verifiedOnly: false,
+  });
 
-  const fallbackWorkers = [
-    { id: 'f1', name: 'Rajesh Kumar', profession: 'Electrician', location: 'Kochi, Kerala', experience: '5 years', rating: 4.8, reviews: 32, hourlyRate: 500, availability: 'Available', skills: ['Wiring', 'Panel Installation', 'Troubleshooting'], phone: '+91 98471 23456', verified: true },
-    { id: 'f2', name: 'Suresh Patel', profession: 'Plumber', location: 'Thiruvananthapuram, Kerala', experience: '7 years', rating: 4.9, reviews: 45, hourlyRate: 450, availability: 'Available', skills: ['Pipe Fitting', 'Bathroom Fixing', 'Water Tank'], phone: '+91 98472 34567', verified: true },
-    { id: 'f3', name: 'Manoj Varma', profession: 'Carpenter', location: 'Kozhikode, Kerala', experience: '6 years', rating: 4.7, reviews: 28, hourlyRate: 550, availability: 'Available', skills: ['Furniture Making', 'Door Fitting', 'Woodwork'], phone: '+91 98473 45678', verified: true },
-    { id: 'f4', name: 'Anil Kumar', profession: 'Painter', location: 'Thrissur, Kerala', experience: '4 years', rating: 4.6, reviews: 19, hourlyRate: 420, availability: 'Available', skills: ['Interior Painting', 'Exterior Painting', 'Texture'], phone: '+91 98474 56789', verified: true },
-    { id: 'f5', name: 'Kiran Das', profession: 'Mason', location: 'Kollam, Kerala', experience: '8 years', rating: 4.9, reviews: 38, hourlyRate: 600, availability: 'Available', skills: ['Bricklaying', 'Plastering', 'Tiling'], phone: '+91 98475 67890', verified: true },
-  ];
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) {
+      setFilters(prev => ({ ...prev, search: q }));
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     fetchWorkers();
@@ -25,86 +35,94 @@ const Workers = () => {
   const fetchWorkers = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/workers', { params: { limit: 50 } });
+      const res = await api.get('/workers', { params: { limit: 100 } });
       const apiWorkers = res.data?.data || [];
+      const mapped = apiWorkers.map(w => {
+        const locStr = typeof w.location === 'object'
+          ? [w.location?.city, w.location?.state].filter(Boolean).join(', ') || 'Kerala'
+          : (w.location || 'Kerala');
 
-      if (apiWorkers.length > 0) {
-        const mapped = apiWorkers.map(w => {
-          const locStr = typeof w.location === 'object'
-            ? `${w.location?.city || 'Kerala'}, ${w.location?.state || 'Kerala'}`
-            : (w.location || 'Kerala');
+        const skillList = Array.isArray(w.skills)
+          ? w.skills.map(s => (typeof s === 'object' && s !== null ? s.name : s)).filter(Boolean)
+          : [];
 
-          const skillList = Array.isArray(w.skills)
-            ? w.skills.map(s => (typeof s === 'object' ? s.name : s)).filter(Boolean)
-            : [];
+        const avgRating = typeof w.rating === 'object' && w.rating?.average !== undefined
+          ? Number(w.rating.average).toFixed(1)
+          : Number(w.rating || 0).toFixed(1);
 
-          const avgRating = typeof w.rating === 'object' && w.rating?.average !== undefined
-            ? Number(w.rating.average).toFixed(1)
-            : (Number(w.rating) || 4.8).toFixed(1);
+        const revCount = typeof w.rating === 'object' && w.rating?.count !== undefined
+          ? w.rating.count
+          : 0;
 
-          const revCount = typeof w.rating === 'object' && w.rating?.count !== undefined
-            ? w.rating.count
-            : 12;
+        const rawAvail = typeof w.availability === 'object' && w.availability !== null
+          ? w.availability.status
+          : w.availability;
+        const availLabel = rawAvail === 'busy' || rawAvail === 'unavailable' ? 'Busy' : 'Available';
 
-          return {
-            id: w._id,
-            name: w.name,
-            profession: w.profession || 'Specialist',
-            location: locStr,
-            experience: w.experience ? `${w.experience} yrs` : '3+ yrs',
-            rating: avgRating,
-            reviews: revCount,
-            hourlyRate: w.hourlyRate || 500,
-            availability: 'Available',
-            skills: skillList.length > 0 ? skillList.slice(0, 4) : ['Skilled Professional'],
-            phone: w.phone || '+91 98470 00000',
-            verified: w.isVerified ?? true
-          };
-        });
-        setWorkers(mapped);
-      } else {
-        setWorkers(fallbackWorkers);
-      }
+        return {
+          id: w._id,
+          name: w.name,
+          avatar: w.avatar || '',
+          profession: w.profession || 'Not specified',
+          location: locStr,
+          experience: w.experience ? `${w.experience} yrs` : 'Not specified',
+          rating: avgRating,
+          reviews: revCount,
+          hourlyRate: w.hourlyRate || null,
+          availability: availLabel,
+          skills: skillList.slice(0, 4),
+          verified: Boolean(w.isVerified)
+        };
+      });
+      setWorkers(mapped);
     } catch (error) {
-      console.error('Failed to fetch workers, using fallback:', error);
-      setWorkers(fallbackWorkers);
+      console.error('Failed to fetch workers:', error);
+      toast.error(error.response?.data?.message || 'Failed to load workers');
+      setWorkers([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const [filters, setFilters] = useState({
-    search: '',
-    profession: '',
-    minRating: '',
-    availability: '',
-  });
-
   const professions = ['Electrician', 'Plumber', 'Carpenter', 'Painter', 'Mason', 'Welder', 'AC Technician'];
 
   const filteredWorkers = workers.filter(worker => {
-    const matchesSearch =
-      worker.name.toLowerCase().includes(filters.search.toLowerCase()) ||
-      worker.skills.some(skill => skill.toLowerCase().includes(filters.search.toLowerCase())) ||
-      worker.location.toLowerCase().includes(filters.search.toLowerCase());
+    const term = filters.search.trim().toLowerCase();
+    const matchesSearch = !term ||
+      worker.name.toLowerCase().includes(term) ||
+      worker.profession.toLowerCase().includes(term) ||
+      worker.skills.some(skill => skill.toLowerCase().includes(term)) ||
+      worker.location.toLowerCase().includes(term);
 
     const matchesProfession = !filters.profession || worker.profession.toLowerCase() === filters.profession.toLowerCase();
     const matchesRating = !filters.minRating || Number(worker.rating) >= parseFloat(filters.minRating);
     const matchesAvailability = !filters.availability || worker.availability === filters.availability;
+    const matchesVerified = !filters.verifiedOnly || worker.verified;
 
-    return matchesSearch && matchesProfession && matchesRating && matchesAvailability;
+    return matchesSearch && matchesProfession && matchesRating && matchesAvailability && matchesVerified;
   });
 
   const handleContact = (worker) => {
-    toast.success(`Opening message window for ${worker.name}`);
-    navigate('/dashboard/employer/messages');
+    toast.success(`Opening conversation with ${worker.name}`);
+    navigate('/dashboard/employer/messages', {
+      state: { contactId: worker.id, contactName: worker.name }
+    });
   };
+
+  if (loading) {
+    return <LoadingSpinner text="Searching skilled workers..." />;
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-heading font-bold text-slate-900">Find Workers</h1>
-        <p className="text-slate-600 mt-1">Discover verified skilled workers across Kerala for your projects</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-heading font-bold text-slate-900">Find Workers</h1>
+          <p className="text-slate-600 mt-1">Discover verified skilled workers across Kerala for your projects</p>
+        </div>
+        <Link to="/dashboard/employer/workers/map" className="btn btn-outline w-full sm:w-auto">
+          <FiMap /> Map View
+        </Link>
       </div>
 
       <div className="card">
@@ -149,6 +167,10 @@ const Workers = () => {
             <option value="Busy">Busy</option>
           </select>
         </div>
+        <label className="mt-4 flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700">
+          <input type="checkbox" checked={filters.verifiedOnly} onChange={(e) => setFilters({ ...filters, verifiedOnly: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-primary-700" />
+          Verified only
+        </label>
       </div>
 
       <div className="text-sm text-slate-600">
@@ -209,9 +231,11 @@ const Workers = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 mb-4">
-                  {worker.skills.map((skill, idx) => (
+                  {worker.skills.length > 0 ? worker.skills.map((skill, idx) => (
                     <span key={idx} className="badge bg-slate-100 text-slate-700 text-xs">{skill}</span>
-                  ))}
+                  )) : (
+                    <span className="text-xs text-slate-500">No skills listed</span>
+                  )}
                 </div>
               </div>
 
@@ -219,7 +243,9 @@ const Workers = () => {
                 <div className="flex items-center justify-between mb-4 p-3 bg-emerald-50 rounded-lg">
                   <div>
                     <div className="text-xs text-emerald-700 font-medium">Hourly Rate</div>
-                    <div className="text-lg font-bold text-emerald-900">₹{worker.hourlyRate}</div>
+                    <div className="text-lg font-bold text-emerald-900">
+                      {worker.hourlyRate ? `₹${worker.hourlyRate}` : 'Negotiable'}
+                    </div>
                   </div>
                   <span className={`badge ${worker.availability === 'Available' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                     {worker.availability}
@@ -227,11 +253,14 @@ const Workers = () => {
                 </div>
 
                 <div className="flex gap-2">
-                  <Link to={`/worker/${worker.id}`} className="btn btn-outline flex-1 text-sm text-center">
+                  <Link to={`/workers/${worker.id}`} className="btn btn-outline flex-1 text-sm text-center">
                     View Profile
                   </Link>
-                  <button onClick={() => handleContact(worker)} className="btn btn-primary flex-1 text-sm flex items-center justify-center gap-1">
+                  <button onClick={() => handleContact(worker)} className="btn btn-outline flex-1 text-sm flex items-center justify-center gap-1">
                     <FiMessageSquare /> Contact
+                  </button>
+                  <button onClick={() => setHireTarget(worker)} className="btn btn-primary flex-1 text-sm flex items-center justify-center gap-1">
+                    <FiUserCheck /> Hire
                   </button>
                 </div>
               </div>
@@ -247,6 +276,11 @@ const Workers = () => {
           <p className="text-slate-600">Try adjusting your search criteria or resetting filters</p>
         </div>
       )}
+      <HireWorkerModal
+        isOpen={Boolean(hireTarget)}
+        worker={hireTarget}
+        onClose={() => setHireTarget(null)}
+      />
     </div>
   );
 };

@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { FiMail, FiLock, FiArrowRight } from 'react-icons/fi';
+import {
+  FiMail, FiLock, FiArrowRight, FiEye, FiEyeOff, FiUser, FiBriefcase, FiShield
+} from 'react-icons/fi';
 import useAuthStore from '../../store/authStore';
 
 const Login = () => {
   const { register, handleSubmit, setValue, formState: { errors } } = useForm();
   const { login, isLoading } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [showPassword, setShowPassword] = useState(false);
 
   const onSubmit = async (data) => {
     try {
@@ -17,7 +21,21 @@ const Login = () => {
         : result.role === 'employer'
         ? '/dashboard/employer'
         : '/dashboard/admin';
-      navigate(dashboardRoute);
+
+      const fromState = location.state?.from;
+      const rawTarget = typeof fromState === 'string'
+        ? fromState
+        : fromState?.pathname
+          ? `${fromState.pathname}${fromState.search || ''}`
+          : null;
+
+      const isValidTarget =
+        rawTarget &&
+        rawTarget.startsWith('/') &&
+        !rawTarget.startsWith('/auth') &&
+        (!rawTarget.startsWith('/dashboard/') || rawTarget.startsWith(`/dashboard/${result.role}`));
+
+      navigate(isValidTarget ? rawTarget : dashboardRoute, { replace: true });
     } catch (error) {
       console.error('Login error:', error);
     }
@@ -26,20 +44,23 @@ const Login = () => {
   return (
     <div className="p-8 md:p-10">
       <div className="text-center mb-8">
-        <h2 className="text-3xl font-heading font-bold text-slate-900 mb-2">
+        <h1 className="text-3xl font-heading font-bold text-slate-900 mb-2">
           Welcome Back
-        </h2>
-        <p className="text-slate-500">Sign in to continue to your dashboard</p>
+        </h1>
+        <p className="text-slate-600 text-sm">Sign in to continue to your dashboard</p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* Email */}
         <div>
-          <label className="label">Email Address</label>
+          <label htmlFor="login-email" className="label">Email Address</label>
           <div className="relative">
-            <FiMail className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" />
+            <FiMail className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
+              id="login-email"
               type="email"
+              autoComplete="email"
+              aria-invalid={Boolean(errors.email)}
               {...register('email', {
                 required: 'Email is required',
                 pattern: {
@@ -47,31 +68,42 @@ const Login = () => {
                   message: 'Invalid email address',
                 },
               })}
-              className="input pl-12"
+              className="input pl-11"
               placeholder="your@email.com"
             />
           </div>
           {errors.email && (
-            <p className="text-rose-500 text-sm mt-1">{errors.email.message}</p>
+            <p className="text-rose-600 text-xs font-medium mt-1.5" role="alert">{errors.email.message}</p>
           )}
         </div>
 
         {/* Password */}
         <div>
-          <label className="label">Password</label>
+          <label htmlFor="login-password" className="label">Password</label>
           <div className="relative">
-            <FiLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" />
+            <FiLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
-              type="password"
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              aria-invalid={Boolean(errors.password)}
               {...register('password', {
                 required: 'Password is required',
               })}
-              className="input pl-12"
+              className="input pl-11 pr-12"
               placeholder="Enter your password"
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword(prev => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            >
+              {showPassword ? <FiEyeOff size={18} aria-hidden="true" /> : <FiEye size={18} aria-hidden="true" />}
+            </button>
           </div>
           {errors.password && (
-            <p className="text-rose-500 text-sm mt-1">{errors.password.message}</p>
+            <p className="text-rose-600 text-xs font-medium mt-1.5" role="alert">{errors.password.message}</p>
           )}
         </div>
 
@@ -79,7 +111,7 @@ const Login = () => {
         <div className="text-right">
           <Link
             to="/auth/forgot-password"
-            className="text-primary-600 hover:text-primary-700 text-sm font-semibold transition-colors"
+            className="text-primary-700 hover:text-primary-800 text-sm font-semibold transition-colors"
           >
             Forgot Password?
           </Link>
@@ -96,27 +128,28 @@ const Login = () => {
           ) : (
             <>
               Login
-              <FiArrowRight />
+              <FiArrowRight aria-hidden="true" />
             </>
           )}
         </button>
       </form>
 
-      {/* Demo Credentials Helper */}
-      <div className="mt-6 pt-5 border-t border-slate-100">
-        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider text-center mb-2.5">
-          Quick Demo Accounts
-        </p>
-        <div className="grid grid-cols-3 gap-2">
+      {/* Quick Demo Accounts (collapsed neatly to keep production login clean) */}
+      <details className="mt-6 pt-4 border-t border-stone-200 group">
+        <summary className="text-xs font-medium text-stone-500 hover:text-stone-800 cursor-pointer list-none flex items-center justify-center gap-1.5 select-none">
+          <span>Testing locally? Fill a demo account</span>
+        </summary>
+        <div className="grid grid-cols-3 gap-2 mt-3">
           <button
             type="button"
             onClick={() => {
               setValue('email', 'kailas62827@gmail.com');
               setValue('password', 'password');
             }}
-            className="p-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-primary-50 hover:text-primary-700 rounded-lg border border-slate-200 transition-colors text-center"
+            className="flex items-center justify-center gap-1.5 p-2 min-h-[38px] text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 rounded-lg border border-stone-200 transition-colors"
           >
-            👷 Worker
+            <FiUser className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Worker</span>
           </button>
           <button
             type="button"
@@ -124,9 +157,10 @@ const Login = () => {
               setValue('email', '00kailas000@gmail.com');
               setValue('password', 'password');
             }}
-            className="p-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-primary-50 hover:text-primary-700 rounded-lg border border-slate-200 transition-colors text-center"
+            className="flex items-center justify-center gap-1.5 p-2 min-h-[38px] text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 rounded-lg border border-stone-200 transition-colors"
           >
-            🏢 Employer
+            <FiBriefcase className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Employer</span>
           </button>
           <button
             type="button"
@@ -134,20 +168,21 @@ const Login = () => {
               setValue('email', 'admin@skillconnect-test.com');
               setValue('password', 'Admin@1234');
             }}
-            className="p-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-primary-50 hover:text-primary-700 rounded-lg border border-slate-200 transition-colors text-center"
+            className="flex items-center justify-center gap-1.5 p-2 min-h-[38px] text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 rounded-lg border border-stone-200 transition-colors"
           >
-            🛡️ Admin
+            <FiShield className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Admin</span>
           </button>
         </div>
-      </div>
+      </details>
 
       {/* Sign Up Link */}
       <div className="mt-6 text-center">
         <p className="text-slate-600 text-sm">
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link
             to="/auth/signup"
-            className="text-primary-600 hover:text-primary-700 font-semibold transition-colors"
+            className="text-primary-700 hover:text-primary-800 font-semibold transition-colors"
           >
             Sign Up
           </Link>
@@ -158,9 +193,9 @@ const Login = () => {
       <div className="mt-3 text-center">
         <Link
           to="/"
-          className="text-slate-400 hover:text-slate-600 text-xs transition-colors"
+          className="text-slate-500 hover:text-slate-800 text-xs font-medium transition-colors"
         >
-          ← Back to Home
+          Back to Home
         </Link>
       </div>
     </div>

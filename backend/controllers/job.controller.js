@@ -1,6 +1,43 @@
 import Job from '../models/Job.model.js';
+import Worker from '../models/Worker.model.js';
 import Employer from '../models/Employer.model.js';
+import Notification from '../models/Notification.model.js';
+import Hiring from '../models/Hiring.model.js';
+import { hasEmployerContactAccess, isCertificateEffectivelyVerified } from '../utils/presenters.js';
+import { getSettings } from '../services/settings.service.js';
 import { safeRegex, sanitizeInput } from '../utils/sanitize.js';
+
+const getEntityId = (entity) => {
+  if (!entity) return '';
+  return typeof entity === 'object' ? String(entity._id || entity.id || '') : String(entity);
+};
+
+const CATEGORY_ALIASES = {
+  electrician: ['electrical', 'electrician'],
+  electrical: ['electrical', 'electrician'],
+  plumber: ['plumbing', 'plumber'],
+  plumbing: ['plumbing', 'plumber'],
+  carpenter: ['carpentry', 'carpenter'],
+  carpentry: ['carpentry', 'carpenter'],
+  painter: ['painting', 'painter'],
+  painting: ['painting', 'painter'],
+  mason: ['masonry', 'mason'],
+  masonry: ['masonry', 'mason'],
+  welder: ['welding', 'welder'],
+  welding: ['welding', 'welder'],
+  construction: ['construction', 'builder'],
+  landscaping: ['landscaping', 'gardener'],
+  cleaning: ['cleaning', 'housekeeping']
+};
+
+const CITY_ALIASES = {
+  trivandrum: ['trivandrum', 'thiruvananthapuram'],
+  thiruvananthapuram: ['thiruvananthapuram', 'trivandrum'],
+  kochi: ['kochi', 'ernakulam'],
+  ernakulam: ['ernakulam', 'kochi'],
+  calicut: ['calicut', 'kozhikode'],
+  kozhikode: ['kozhikode', 'calicut']
+};
 
 // @desc    Get all jobs
 // @route   GET /api/jobs
@@ -37,12 +74,20 @@ export const getJobs = async (req, res, next) => {
         { title: reg },
         { description: reg },
         { category: reg },
-        { skills: reg }
+        { skills: reg },
+        { 'location.city': reg },
+        { 'location.address': reg }
       ];
     }
 
     if (category && category !== 'All') {
-      query.category = safeRegex(category.trim());
+      const normalizedCat = category.trim().toLowerCase();
+      const aliases = CATEGORY_ALIASES[normalizedCat];
+      if (aliases) {
+        query.category = { $in: aliases.map(a => safeRegex(a)) };
+      } else {
+        query.category = safeRegex(category.trim());
+      }
     }
 
     const effectiveJobType = jobType || type;
@@ -52,7 +97,13 @@ export const getJobs = async (req, res, next) => {
     }
 
     if (city && city !== 'All') {
-      query['location.city'] = safeRegex(city.trim());
+      const normalizedCity = city.trim().toLowerCase();
+      const aliases = CITY_ALIASES[normalizedCity];
+      if (aliases) {
+        query['location.city'] = { $in: aliases.map(a => safeRegex(a)) };
+      } else {
+        query['location.city'] = safeRegex(city.trim());
+      }
     }
 
     if (status && status !== 'All') {
@@ -164,12 +215,20 @@ export const getJob = async (req, res, next) => {
     }
 
     // Increment views
-    job.views += 1;
+    job.views = Number(job.views || 0) + 1;
     await job.save();
+
+    const data = job.toObject ? job.toObject() : job;
+    const employerId = data.employer?._id || data.employer;
+    const contactAccess = await hasEmployerContactAccess(req.user, employerId, data);
+    if (!contactAccess && data.employer && typeof data.employer === 'object') {
+      delete data.employer.phone;
+      delete data.employer.email;
+    }
 
     res.status(200).json({
       success: true,
-      data: job
+      data
     });
   } catch (error) {
     next(error);
@@ -181,11 +240,38 @@ export const getJob = async (req, res, next) => {
 // @access  Private/Employer
 export const createJob = async (req, res, next) => {
   try {
-    req.body.employer = req.user._id;
+    const allowedFields = [
+      'title', 'description', 'category', 'jobType', 'skills', 'skillsRequired',
+      'experienceRequired', 'budget', 'salary', 'location', 'duration',
+      'requirements', 'workersNeeded', 'urgency', 'startDate'
+    ];
 
-    const job = await Job.create(req.body);
+    const jobData = {};
+    allowedFields.forEach(field => {
+      if (req.body[field] !== undefined) {
+        jobData[field] = req.body[field];
+      }
+    });
 
-    // Update employer's job count
+    jobData.title = sanitizeInput(jobData.title, 150);
+    if (!jobData.title) {
+      return res.status(400).json({ success: false, message: 'Job title is required' });
+    }
+
+    jobData.description = sanitizeInput(jobData.description, 5000);
+    jobData.category = sanitizeInput(jobData.category, 100);
+    if (!jobData.salary && jobData.budget !== undefined) {
+      const budgetNum = Number(jobData.budget) || 0;
+      if (budgetNum > 0) {
+        jobData.salary = { type: 'fixed', amount: budgetNum, min: budgetNum, max: budgetNum, currency: 'INR' };
+      }
+    }
+    jobData.employer = req.user._id;
+    jobData.status = 'open';
+    jobData.isActive = true;
+
+    const job = await Job.create(jobData);
+
     await Employer.findByIdAndUpdate(req.user._id, {
       $inc: { jobsPosted: 1 }
     });
@@ -214,7 +300,7 @@ export const updateJob = async (req, res, next) => {
     }
 
     // Make sure user is job owner
-    if (job.employer.toString() !== req.user._id.toString()) {
+    if (getEntityId(job.employer) !== String(req.user._id)) {
       return res.status(401).json({
         success: false,
         message: 'Not authorized to update this job'
@@ -223,8 +309,9 @@ export const updateJob = async (req, res, next) => {
 
     // Whitelist allowed fields to update
     const allowedFields = [
-      'title', 'description', 'category', 'jobType', 'skillsRequired',
-      'experienceRequired', 'budget', 'location', 'duration', 'status'
+      'title', 'description', 'category', 'jobType', 'skills', 'skillsRequired',
+      'experienceRequired', 'budget', 'salary', 'location', 'duration', 'status',
+      'requirements', 'workersNeeded', 'urgency', 'startDate'
     ];
 
     const updateData = {};
@@ -262,7 +349,7 @@ export const deleteJob = async (req, res, next) => {
       });
     }
 
-    if (job.employer.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (getEntityId(job.employer) !== String(req.user._id) && req.user.role !== 'admin') {
       return res.status(401).json({
         success: false,
         message: 'Not authorized to delete this job'
@@ -294,9 +381,16 @@ export const applyForJob = async (req, res, next) => {
       });
     }
 
+    if (job.status !== 'open') {
+      return res.status(400).json({
+        success: false,
+        message: 'This job is no longer accepting applications'
+      });
+    }
+
     // Check if already applied
     const alreadyApplied = job.applicants.find(
-      app => app.worker.toString() === req.user._id.toString()
+      app => getEntityId(app.worker) === String(req.user._id)
     );
 
     if (alreadyApplied) {
@@ -306,12 +400,68 @@ export const applyForJob = async (req, res, next) => {
       });
     }
 
+    const settings = getSettings();
+
+    if (settings.requireCertificateVerification) {
+      const worker = await Worker.findById(req.user._id);
+      const hasVerifiedCertificate = Array.isArray(worker?.certificates)
+        && worker.certificates.some(isCertificateEffectivelyVerified);
+      if (!hasVerifiedCertificate) {
+        return res.status(403).json({
+          success: false,
+          message: 'A verified certificate is required before applying to jobs'
+        });
+      }
+    }
+
+    if (settings.maxDailyApplications > 0) {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const allJobs = await Job.find({});
+      let todayApplications = 0;
+      allJobs.forEach(existingJob => {
+        (existingJob.applicants || []).forEach(applicant => {
+          if (getEntityId(applicant.worker) !== String(req.user._id)) return;
+          const appliedAt = applicant.appliedAt ? new Date(applicant.appliedAt) : null;
+          if (appliedAt && appliedAt >= startOfDay) todayApplications += 1;
+        });
+      });
+
+      if (todayApplications >= settings.maxDailyApplications) {
+        return res.status(429).json({
+          success: false,
+          message: `Daily application limit of ${settings.maxDailyApplications} reached. Please try again tomorrow.`
+        });
+      }
+    }
+
     job.applicants.push({
       worker: req.user._id,
-      coverLetter: req.body.coverLetter
+      coverLetter: sanitizeInput(req.body.coverLetter || '', 2000),
+      expectedSalary: req.body.expectedSalary ? sanitizeInput(String(req.body.expectedSalary), 100) : undefined,
+      availableDate: req.body.availableDate ? sanitizeInput(String(req.body.availableDate), 40) : undefined,
+      status: 'pending',
+      appliedAt: new Date()
     });
 
     await job.save();
+
+    // Notify employer of new applicant
+    try {
+      const empId = getEntityId(job.employer);
+      if (empId) {
+        await Notification.create({
+          recipient: empId,
+          type: 'application',
+          title: 'New Job Application',
+          message: `${req.user.name || 'A worker'} applied for "${job.title}"`,
+          link: `/dashboard/employer/jobs/${job._id}/applications`,
+          data: { jobId: job._id }
+        });
+      }
+    } catch (_e) {
+      // Non-blocking
+    }
 
     res.status(200).json({
       success: true,
@@ -338,7 +488,7 @@ export const getJobApplications = async (req, res, next) => {
       });
     }
 
-    if (job.employer.toString() !== req.user._id.toString()) {
+    if (getEntityId(job.employer) !== String(req.user._id)) {
       return res.status(401).json({
         success: false,
         message: 'Not authorized to view applications'
@@ -370,7 +520,7 @@ export const getMyApplications = async (req, res, next) => {
     // Extract applications for this user
     const applications = jobs.map(job => {
       const myApplication = job.applicants.find(
-        app => app.worker.toString() === req.user._id.toString()
+        app => getEntityId(app.worker) === String(req.user._id)
       );
       return {
         _id: myApplication._id,
@@ -413,7 +563,7 @@ export const updateApplicationStatus = async (req, res, next) => {
       });
     }
 
-    if (job.employer.toString() !== req.user._id.toString()) {
+    if (getEntityId(job.employer) !== String(req.user._id)) {
       return res.status(401).json({
         success: false,
         message: 'Not authorized'
@@ -429,14 +579,93 @@ export const updateApplicationStatus = async (req, res, next) => {
       });
     }
 
-    application.status = req.body.status;
+    const allowedStatuses = ['pending', 'reviewed', 'under_review', 'shortlisted', 'accepted', 'hired', 'rejected'];
+    if (!allowedStatuses.includes(req.body.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid application status'
+      });
+    }
 
-    if (req.body.status === 'hired') {
+    const previousStatus = application.status;
+    const newStatus = req.body.status === 'accepted' ? 'hired' : req.body.status;
+    application.status = newStatus;
+
+    if (newStatus === 'hired') {
       job.hiredWorker = application.worker;
-      job.status = 'in-progress';
+      const hiredCount = job.applicants.filter((applicant) => applicant.status === 'hired').length;
+      job.status = hiredCount >= (job.workersNeeded || 1) ? 'in-progress' : 'open';
+
+      const workerId = getEntityId(application.worker);
+      const existingHirings = await Hiring.find({ job: job._id, worker: workerId });
+      const hasOpenHiring = existingHirings.some((hiring) => ['pending', 'active'].includes(hiring.status));
+      if (!hasOpenHiring) {
+        const coordinates = Array.isArray(job.location?.coordinates) ? job.location.coordinates : null;
+        const lng = coordinates ? Number(coordinates[0]) : NaN;
+        const lat = coordinates ? Number(coordinates[1]) : NaN;
+        const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+        await Hiring.create({
+          employer: job.employer,
+          worker: workerId,
+          job: job._id,
+          source: 'application',
+          title: job.title,
+          description: job.description,
+          status: 'active',
+          hiredAt: new Date().toISOString(),
+          workLocation: hasCoordinates ? {
+            lat,
+            lng,
+            address: job.location.address,
+            city: job.location.city
+          } : undefined,
+          sharingEnabled: false,
+          lastLocation: null,
+          trail: []
+        });
+      }
+    } else if (previousStatus === 'hired') {
+      const workerId = getEntityId(application.worker);
+      const activeHirings = await Hiring.find({ job: job._id, worker: workerId, status: 'active' });
+      for (const hiring of activeHirings) {
+        hiring.status = 'cancelled';
+        hiring.cancelledAt = new Date().toISOString();
+        hiring.cancelledBy = req.user._id;
+        hiring.cancelReason = 'Application status changed';
+        hiring.sharingEnabled = false;
+        hiring.lastLocation = null;
+        hiring.trail = [];
+        await hiring.save();
+        req.app.get('io')?.to(`hiring:${hiring._id}`).emit('hiring-sharing', {
+          hiringId: String(hiring._id),
+          enabled: false
+        });
+      }
     }
 
     await job.save();
+
+    // Notify worker of application update
+    try {
+      const wId = getEntityId(application.worker);
+      if (wId) {
+        const title = newStatus === 'hired'
+          ? 'You Have Been Hired!'
+          : newStatus === 'shortlisted'
+          ? 'Application Shortlisted'
+          : 'Application Status Updated';
+        await Notification.create({
+          recipient: wId,
+          type: newStatus === 'hired' ? 'success' : 'application',
+          title,
+          message: `Your application for "${job.title}" has been updated to: ${newStatus}`,
+          link: '/dashboard/worker/applications',
+          data: { jobId: job._id }
+        });
+      }
+    } catch (_e) {
+      // Non-blocking
+    }
 
     res.status(200).json({
       success: true,
@@ -471,7 +700,7 @@ export const withdrawApplication = async (req, res, next) => {
     }
 
     // Check if the logged in user is the applicant
-    if (application.worker.toString() !== req.user._id.toString()) {
+    if (getEntityId(application.worker) !== String(req.user._id)) {
       return res.status(401).json({
         success: false,
         message: 'Not authorized to withdraw this application'

@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { FiMapPin, FiFilter, FiSearch, FiNavigation } from 'react-icons/fi';
+import { Link, useNavigate } from 'react-router-dom';
+import { FiMapPin, FiFilter, FiSearch, FiNavigation, FiGrid, FiUserCheck, FiStar } from 'react-icons/fi';
 import LocationMap from '../../../components/LocationMap';
 import LoadingSpinner from '../../../components/LoadingSpinner';
 import EmptyState from '../../../components/EmptyState';
+import HireWorkerModal from '../../../components/HireWorkerModal';
 import api from '../../../lib/axios';
 import toast from 'react-hot-toast';
 
 const WorkerSearch = () => {
+  const navigate = useNavigate();
   const [workers, setWorkers] = useState([]);
   const [filteredWorkers, setFilteredWorkers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -16,9 +18,11 @@ const WorkerSearch = () => {
     location: '',
     radius: 10, // km
     minRating: 0,
+    verifiedOnly: false,
   });
-  const [userLocation, setUserLocation] = useState(null);
+  const [_userLocation, setUserLocation] = useState(null);
   const [mapCenter, setMapCenter] = useState([10.8505, 76.2711]); // Kerala
+  const [hireTarget, setHireTarget] = useState(null);
 
   // Fetch real workers from API
   const fetchWorkers = async () => {
@@ -32,10 +36,10 @@ const WorkerSearch = () => {
       });
       
       // Transform workers data for map compatibility
-      const workersData = data.data.map(worker => ({
+      const workersData = (data.data || []).map(worker => ({
         _id: worker._id,
         name: worker.name,
-        profession: worker.skills?.[0] || 'Skilled Worker',
+        profession: worker.profession || (typeof worker.skills?.[0] === 'object' ? worker.skills[0].name : worker.skills?.[0]) || 'Skilled Worker',
         rating: worker.rating?.average || 0,
         reviews: worker.rating?.count || 0,
         hourlyRate: worker.hourlyRate || 0,
@@ -45,8 +49,11 @@ const WorkerSearch = () => {
           city: worker.location?.city || 'Kerala'
         },
         avatar: worker.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(worker.name)}`,
-        skills: worker.skills || [],
-        available: worker.availability?.status === 'available',
+        skills: Array.isArray(worker.skills)
+          ? worker.skills.map(s => (typeof s === 'object' && s !== null ? s.name : s)).filter(Boolean)
+          : [],
+        available: worker.availability?.status === 'available' || worker.isActive !== false,
+        verified: Boolean(worker.isVerified),
       }));
       
       setWorkers(workersData);
@@ -108,6 +115,10 @@ const WorkerSearch = () => {
       filtered = filtered.filter(w => w.rating >= filters.minRating);
     }
 
+    if (filters.verifiedOnly) {
+      filtered = filtered.filter(w => w.verified);
+    }
+
     setFilteredWorkers(filtered);
   }, [filters, workers]);
 
@@ -116,8 +127,8 @@ const WorkerSearch = () => {
     lng: worker.location.lng,
     popup: {
       title: worker.name,
-      description: `${worker.profession} • ₹${worker.hourlyRate}/hr • ${worker.rating}⭐`,
-      action: () => window.location.href = `/workers/${worker._id}`,
+      description: `${worker.profession} • ₹${worker.hourlyRate}/hr • ${worker.rating} rating`,
+      action: () => navigate(`/workers/${worker._id}`),
       actionLabel: 'View Profile',
     },
   }));
@@ -126,16 +137,21 @@ const WorkerSearch = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-heading font-bold text-slate-900">Find Workers</h1>
-          <p className="text-slate-600 mt-1">Search skilled workers near you</p>
+          <h1 className="text-2xl md:text-3xl font-heading font-bold text-slate-900">Find Workers on Map</h1>
+          <p className="text-slate-600 mt-1">Search skilled workers near you across Kerala</p>
         </div>
-        <button
-          onClick={getUserLocation}
-          className="btn btn-outline flex items-center gap-2"
-        >
-          <FiNavigation className="w-4 h-4" />
-          Use My Location
-        </button>
+        <div className="flex gap-2">
+          <Link to="/dashboard/employer/workers" className="btn btn-outline flex items-center gap-2">
+            <FiGrid className="w-4 h-4" /> Grid View
+          </Link>
+          <button
+            onClick={getUserLocation}
+            className="btn btn-outline flex items-center gap-2"
+          >
+            <FiNavigation className="w-4 h-4" />
+            Use My Location
+          </button>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
@@ -195,8 +211,13 @@ const WorkerSearch = () => {
               </select>
             </div>
 
+            <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-slate-700">
+              <input type="checkbox" checked={filters.verifiedOnly} onChange={(e) => handleFilterChange('verifiedOnly', e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-primary-700" />
+              Verified only
+            </label>
+
             <button
-              onClick={() => setFilters({ profession: '', location: '', radius: 10, minRating: 0 })}
+              onClick={() => setFilters({ profession: '', location: '', radius: 10, minRating: 0, verifiedOnly: false })}
               className="btn btn-outline w-full"
             >
               Clear Filters
@@ -255,7 +276,7 @@ const WorkerSearch = () => {
 
                       <div className="flex items-center gap-4 mt-2 text-sm">
                         <div className="flex items-center gap-1">
-                          <span className="text-amber-500">⭐</span>
+                          <FiStar className="w-4 h-4 text-amber-500 fill-amber-500" aria-hidden="true" />
                           <span className="font-medium">{worker.rating.toFixed(1)}</span>
                           <span className="text-slate-600">({worker.reviews})</span>
                         </div>
@@ -287,9 +308,9 @@ const WorkerSearch = () => {
                         <Link to={`/workers/${worker._id}`} className="btn btn-primary flex-1">
                           View Profile
                         </Link>
-                        <Link to={`/workers/${worker._id}`} className="btn btn-outline flex-1">
-                          Contact
-                        </Link>
+                        <button type="button" onClick={() => setHireTarget(worker)} className="btn btn-outline flex-1">
+                          <FiUserCheck /> Hire
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -299,6 +320,11 @@ const WorkerSearch = () => {
           </div>
         </div>
       </div>
+      <HireWorkerModal
+        isOpen={Boolean(hireTarget)}
+        worker={hireTarget}
+        onClose={() => setHireTarget(null)}
+      />
     </div>
   );
 };

@@ -1,12 +1,16 @@
 import { useState, useEffect, useRef } from 'react';
-import { FiSearch, FiSend, FiPaperclip, FiMoreVertical, FiPhone, FiVideo, FiTrash2, FiMessageSquare } from 'react-icons/fi';
+import { FiSearch, FiSend, FiTrash2, FiMessageSquare, FiArrowLeft } from 'react-icons/fi';
+import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import createSocket from '../../lib/socket';
 import useAuthStore from '../../store/authStore';
+import ConfirmModal from '../../components/ConfirmModal';
 
 const Messages = () => {
   const { user } = useAuthStore();
+  const location = useLocation();
   const messagesEndRef = useRef(null);
 
   const defaultAiChats = [
@@ -36,11 +40,13 @@ const Messages = () => {
 
   const [conversations, setConversations] = useState(defaultAiChats);
   const [selectedChat, setSelectedChat] = useState(defaultAiChats[0]);
+  const [mobileTab, setMobileTab] = useState('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [messageText, setMessageText] = useState('');
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingChats, setLoadingChats] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -89,11 +95,47 @@ const Messages = () => {
     fetchUserChats();
   }, [user?._id]);
 
+  // Handle incoming contact state from worker pages
+  useEffect(() => {
+    if (location.state?.contactName) {
+      const contactName = location.state.contactName;
+      const contactId = location.state.contactId;
+      const targetChatId = location.state.chatId;
+
+      const existing = conversations.find(c => 
+        (targetChatId && c.id === targetChatId) ||
+        (contactId && c.contactId === contactId) ||
+        (contactName && c.name?.toLowerCase() === contactName.toLowerCase())
+      );
+
+      if (existing) {
+        setSelectedChat(existing);
+      } else {
+        const directChat = {
+          id: targetChatId || `direct-${contactId || Date.now()}`,
+          isAi: false,
+          isDirectPending: !targetChatId,
+          contactId: contactId,
+          name: contactName,
+          role: 'Contact',
+          lastMessage: 'Ready to chat',
+          time: 'Now',
+          unread: 0,
+          avatar: contactName.charAt(0).toUpperCase(),
+          online: true
+        };
+        setConversations(prev => [directChat, ...prev]);
+        setSelectedChat(directChat);
+      }
+      setMobileTab('chat');
+    }
+  }, [location.state, conversations.length]);
+
   // Load messages when selectedChat changes
   useEffect(() => {
     if (!selectedChat) return;
 
-    if (!selectedChat.isAi) {
+    if (!selectedChat.isAi && !selectedChat.isDirectPending) {
       // Fetch messages for real chat
       const fetchChatMessages = async () => {
         try {
@@ -107,6 +149,7 @@ const Messages = () => {
             time: m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : formatTime()
           }));
           setMessages(formatted);
+          setConversations(prev => prev.map(c => c.id === selectedChat.id ? { ...c, unread: 0 } : c));
         } catch (error) {
           console.error('Error loading chat messages:', error);
           setMessages([]);
@@ -115,11 +158,54 @@ const Messages = () => {
         }
       };
       fetchChatMessages();
-    } else {
-      // Clear AI chat window or keep fresh
+    } else if (selectedChat.isAi) {
       setMessages([]);
     }
   }, [selectedChat?.id, user?._id]);
+
+  // Real-time delivery for active conversations
+  useEffect(() => {
+    if (!user?.token || !selectedChat?.id || selectedChat.isAi || selectedChat.isDirectPending) {
+      return undefined;
+    }
+
+    const socket = createSocket();
+
+    socket.on('connect', () => {
+      socket.emit('join-room', selectedChat.id);
+    });
+
+    socket.on('receive-message', (incoming) => {
+      const senderId = incoming?.sender?._id || incoming?.sender;
+      if (String(senderId) === String(user._id)) return;
+
+      setMessages(prev => [
+        ...prev,
+        {
+          id: incoming._id || Date.now() + Math.random(),
+          sender: 'other',
+          text: incoming.text,
+          time: incoming.createdAt
+            ? new Date(incoming.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+
+      setConversations(prev => prev.map(conv =>
+        conv.id === selectedChat.id
+          ? { ...conv, lastMessage: incoming.text, time: 'Just now' }
+          : conv
+      ));
+    });
+
+    socket.on('message-error', (error) => {
+      if (error?.message) toast.error(error.message);
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [user?.token, user?._id, selectedChat?.id, selectedChat?.isAi, selectedChat?.isDirectPending]);
 
   const formatTime = () => {
     const now = new Date();
@@ -158,9 +244,28 @@ const Messages = () => {
         };
 
         setMessages(prev => [...prev, aiMessage]);
+      } else if (selectedChat.isDirectPending) {
+        // Direct pending chat creation
+        const previousId = selectedChat.id;
+        const response = await api.post('/chat', {
+          participantId: selectedChat.contactId,
+          initialMessage: currentText
+        });
+        const createdChat = response.data?.data;
+        if (createdChat?._id) {
+          const updatedChat = {
+            ...selectedChat,
+            id: createdChat._id,
+            isDirectPending: false,
+            lastMessage: currentText,
+            time: 'Just now'
+          };
+          setSelectedChat(updatedChat);
+          setConversations(prev => prev.map(c => (c.id === previousId ? updatedChat : c)));
+        }
       } else {
         // Real chat message
-        const response = await api.post(`/chat/${selectedChat.id}/messages`, {
+        await api.post(`/chat/${selectedChat.id}/messages`, {
           text: currentText
         });
 
@@ -176,9 +281,7 @@ const Messages = () => {
     }
   };
 
-  const handleClearConversation = async () => {
-    if (!window.confirm('Clear this conversation?')) return;
-
+  const confirmClearConversation = async () => {
     try {
       if (selectedChat.isAi) {
         await api.delete(`/chat/ai/conversation/chat-${selectedChat.id}-${user?._id || 'guest'}`);
@@ -188,6 +291,7 @@ const Messages = () => {
         setMessages([]);
         toast.success('Chat display cleared');
       }
+      setShowClearConfirm(false);
     } catch (error) {
       console.error('Error clearing conversation:', error);
       toast.error('Failed to clear conversation');
@@ -200,12 +304,12 @@ const Messages = () => {
   );
 
   return (
-    <div className="h-[calc(100vh-8rem)]">
-      <div className="grid lg:grid-cols-3 gap-6 h-full">
+    <div className="h-[calc(100vh-8.5rem)]">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
         {/* Chat List */}
-        <div className="lg:col-span-1 card flex flex-col h-full">
+        <div className={`lg:col-span-1 card flex-col h-full ${mobileTab === 'chat' ? 'hidden lg:flex' : 'flex'}`}>
           <div className="mb-4">
-            <h2 className="text-xl font-semibold text-slate-900 mb-4">Messages</h2>
+            <h2 className="text-xl font-heading font-bold text-slate-900 mb-3">Messages</h2>
             <div className="relative">
               <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -213,46 +317,52 @@ const Messages = () => {
                 placeholder="Search conversations..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="input pl-10"
+                className="input pl-10 text-sm"
               />
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2">
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            {loadingChats && (
+              <div className="p-3 text-center text-xs text-slate-400">Loading conversation history...</div>
+            )}
             {filteredConversations.map((conv) => (
               <button
                 key={conv.id}
-                onClick={() => setSelectedChat(conv)}
-                className={`w-full p-4 rounded-lg text-left transition ${
+                onClick={() => {
+                  setSelectedChat(conv);
+                  setMobileTab('chat');
+                }}
+                className={`w-full p-3.5 rounded-xl text-left transition ${
                   selectedChat?.id === conv.id
-                    ? 'bg-primary-50 border-2 border-primary-200'
+                    ? 'bg-primary-50 border-2 border-primary-300 shadow-xs'
                     : 'bg-white hover:bg-slate-50 border border-slate-200'
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <div className="relative">
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary-500 to-secondary-500 flex items-center justify-center text-white font-bold text-lg">
+                  <div className="relative shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary-600 to-primary-800 flex items-center justify-center text-white font-bold text-base shadow-2xs">
                       {conv.avatar}
                     </div>
                     {conv.online && (
-                      <div className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></div>
+                      <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></div>
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="font-semibold text-slate-900 truncate">{conv.name}</h3>
-                      <span className="text-xs text-slate-500">{conv.time}</span>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <h3 className="font-semibold text-slate-900 text-sm truncate">{conv.name}</h3>
+                      <span className="text-[11px] text-slate-400">{conv.time}</span>
                     </div>
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs text-slate-600">{conv.role}</span>
+                      <span className="text-xs text-slate-500">{conv.role}</span>
                       {conv.isAi && (
-                        <span className="badge badge-primary text-[10px] py-0 px-1.5">AI</span>
+                        <span className="badge badge-primary text-[10px] py-0 px-1.5 font-bold">AI</span>
                       )}
                     </div>
-                    <p className="text-sm text-slate-600 truncate">{conv.lastMessage}</p>
+                    <p className="text-xs text-slate-600 truncate">{conv.lastMessage}</p>
                   </div>
                   {conv.unread > 0 && (
-                    <div className="w-6 h-6 bg-primary-600 text-white rounded-full flex items-center justify-center text-xs font-medium">
+                    <div className="w-5 h-5 bg-primary-600 text-white rounded-full flex items-center justify-center text-[10px] font-bold shrink-0">
                       {conv.unread}
                     </div>
                   )}
@@ -266,52 +376,47 @@ const Messages = () => {
         </div>
 
         {/* Chat Window */}
-        <div className="lg:col-span-2 card flex flex-col h-full">
+        <div className={`lg:col-span-2 card flex-col h-full ${mobileTab === 'list' ? 'hidden lg:flex' : 'flex'}`}>
           {/* Chat Header */}
-          <div className="flex items-center justify-between pb-4 border-b">
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary-500 to-secondary-500 flex items-center justify-center text-white font-bold text-lg">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-3 min-w-0">
+              {/* Mobile Back Button */}
+              <button
+                type="button"
+                onClick={() => setMobileTab('list')}
+                className="lg:hidden p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition -ml-1"
+                aria-label="Back to messages"
+              >
+                <FiArrowLeft className="w-5 h-5" />
+              </button>
+
+              <div className="relative shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-600 to-primary-800 flex items-center justify-center text-white font-bold text-base shadow-2xs">
                   {selectedChat?.avatar || 'C'}
                 </div>
                 {selectedChat?.online && (
-                  <div className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></div>
+                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></div>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-semibold text-slate-900">{selectedChat?.name}</h3>
+                  <h3 className="font-heading font-bold text-slate-900 text-sm sm:text-base truncate">{selectedChat?.name}</h3>
                   {selectedChat?.isAi && (
-                    <span className="badge badge-primary text-xs">AI Powered</span>
+                    <span className="badge badge-primary text-[10px] py-0 px-1.5 shrink-0">AI Assistant</span>
                   )}
                 </div>
-                <p className="text-sm text-slate-600">
-                  {selectedChat?.isAi ? 'Always available • Groq AI' : 'Active conversation'}
+                <p className="text-xs text-slate-500 truncate">
+                  {selectedChat?.isAi ? 'Online • Groq LLM Engine' : 'Active conversation'}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => toast.success(`Calling ${selectedChat?.name}...`)}
-                className="p-2 hover:bg-slate-100 rounded-lg transition text-slate-600"
-                title="Call"
-              >
-                <FiPhone className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => toast.success(`Starting video call with ${selectedChat?.name}...`)}
-                className="p-2 hover:bg-slate-100 rounded-lg transition text-slate-600"
-                title="Video Call"
-              >
-                <FiVideo className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleClearConversation}
+                onClick={() => setShowClearConfirm(true)}
                 className="p-2 hover:bg-rose-100 rounded-lg transition text-rose-600"
                 title="Clear Chat"
+                aria-label="Clear chat"
               >
                 <FiTrash2 className="w-5 h-5" />
               </button>
@@ -373,14 +478,6 @@ const Messages = () => {
 
           {/* Message Input */}
           <form onSubmit={handleSendMessage} className="flex items-center gap-2 pt-4 border-t">
-            <button
-              type="button"
-              onClick={() => toast('Attachment feature is available for verified projects.', { icon: '📎' })}
-              className="p-2 hover:bg-slate-100 rounded-lg transition"
-              title="Attach File"
-            >
-              <FiPaperclip className="w-5 h-5 text-slate-600" />
-            </button>
             <input
               type="text"
               value={messageText}
@@ -392,12 +489,22 @@ const Messages = () => {
               type="submit"
               className="btn btn-primary"
               disabled={isLoading || !messageText.trim()}
+              aria-label="Send message"
             >
               <FiSend />
             </button>
           </form>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={showClearConfirm}
+        title="Clear Conversation"
+        message={`Clear the visible message history for "${selectedChat?.name}"?`}
+        confirmLabel="Clear Chat"
+        onConfirm={confirmClearConversation}
+        onCancel={() => setShowClearConfirm(false)}
+      />
     </div>
   );
 };

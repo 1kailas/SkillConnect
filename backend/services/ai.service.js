@@ -238,7 +238,10 @@ Provide analysis in this JSON format:
 
   // Skill Gap Analysis
   async analyzeSkillGap(currentSkills, targetProfession) {
-    const curSkillsList = Array.isArray(currentSkills) ? currentSkills.join(', ') : currentSkills;
+    const normalizedSkills = Array.isArray(currentSkills)
+      ? currentSkills.map(s => (typeof s === 'object' && s !== null ? s.name : s)).filter(Boolean)
+      : (currentSkills ? [String(currentSkills)] : []);
+    const curSkillsList = normalizedSkills.join(', ');
 
     if (process.env.GROQ_API_KEY) {
       const prompt = `Analyze the skill gap for a worker wanting to excel in ${targetProfession}.
@@ -305,7 +308,7 @@ Provide a detailed skill gap analysis in this JSON format:
           resources: ["SkillConnect Professionalism Toolkit"]
         }
       ],
-      strengthSkills: Array.isArray(currentSkills) && currentSkills.length > 0 ? currentSkills : ["Hands-on Craftsmanship", "Problem Solving"],
+      strengthSkills: normalizedSkills.length > 0 ? normalizedSkills : ["Hands-on Craftsmanship", "Problem Solving"],
       developmentPlan: `1. Formalize your practical experience with certified skill tests. 2. Learn modern digital tools and smart home equipment. 3. Maintain 5-star ratings on SkillConnect to rank higher in contractor searches.`,
       marketOutlook: `Excellent growth in Kerala Tier 2 & 3 cities with rising residential and commercial construction demands.`
     };
@@ -395,8 +398,11 @@ Provide a detailed skill gap analysis in this JSON format:
 
   // Interview Questions Generator
   async generateInterviewQuestions(jobTitle, skills, experienceLevel = 'mid') {
+    const normalizedSkills = Array.isArray(skills)
+      ? skills.map(s => (typeof s === 'object' && s !== null ? s.name : s)).filter(Boolean).join(', ')
+      : (skills || '');
     if (process.env.GROQ_API_KEY) {
-      const prompt = `Generate 5 relevant interview questions for a ${jobTitle} position requiring these skills: ${Array.isArray(skills) ? skills.join(', ') : skills}. Experience level: ${experienceLevel}.
+      const prompt = `Generate 5 relevant interview questions for a ${jobTitle} position requiring these skills: ${normalizedSkills}. Experience level: ${experienceLevel}.
 
 Provide in JSON format:
 {
@@ -464,8 +470,11 @@ Provide in JSON format:
 
   // Salary Estimation
   async estimateSalary(profession, skills, experience = 2, location = 'Kerala') {
+    const normalizedSkills = Array.isArray(skills)
+      ? skills.map(s => (typeof s === 'object' && s !== null ? s.name : s)).filter(Boolean).join(', ')
+      : (skills || '');
     if (process.env.GROQ_API_KEY) {
-      const prompt = `Estimate the fair salary range for a ${profession} in ${location}, Kerala with ${experience} years of experience and these skills: ${Array.isArray(skills) ? skills.join(', ') : skills}.
+      const prompt = `Estimate the fair salary range for a ${profession} in ${location}, Kerala with ${experience} years of experience and these skills: ${normalizedSkills}.
 
 Provide estimation in JSON format:
 {

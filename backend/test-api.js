@@ -8,6 +8,7 @@ import Worker from './models/Worker.model.js';
 import Employer from './models/Employer.model.js';
 import Job from './models/Job.model.js';
 import Review from './models/Review.model.js';
+import Hiring from './models/Hiring.model.js';
 import { getDB } from './database/sqlite.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -71,6 +72,13 @@ const runTests = async () => {
     const firstApplicantId = jobWithApps.applicants[0]._id;
     const foundApp = jobWithApps.applicants.id(firstApplicantId);
     assert(foundApp !== null, 'job.applicants.id(subId) successfully retrieved applicant');
+
+    // 4b. Test Hiring model and population
+    const hirings = await Hiring.find({}).populate('worker', 'name profession').populate('employer', 'name companyName');
+    assert(hirings.length >= 3, `Found ${hirings.length} hirings via Hiring.find()`);
+    const activeHiring = await Hiring.findOne({ status: 'active', sharingEnabled: true });
+    assert(activeHiring !== null && activeHiring.lastLocation && Array.isArray(activeHiring.trail), 'Active seeded hiring exposes sharing location and trail');
+    assert(hirings[0].worker && typeof hirings[0].worker === 'object', 'Hiring worker reference was populated');
 
     // 5. Test Reviews & aggregation
     const workerReviews = await Review.find({ reviewee: workerUser._id });

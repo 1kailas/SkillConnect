@@ -1,55 +1,48 @@
-import { motion } from 'framer-motion';
-
 const StatCard = ({ icon: Icon, label, value, trend, color = 'primary' }) => {
   const colors = {
     primary: {
       bg: 'bg-primary-50',
-      text: 'text-primary-700',
-      icon: 'text-primary-600',
-      border: 'border-primary-100',
+      text: 'text-stone-900',
+      icon: 'text-primary-700',
+      border: 'border-stone-200',
     },
     secondary: {
-      bg: 'bg-rose-50',
-      text: 'text-rose-700',
-      icon: 'text-rose-600',
-      border: 'border-rose-100',
+      bg: 'bg-secondary-50',
+      text: 'text-stone-900',
+      icon: 'text-secondary-700',
+      border: 'border-stone-200',
     },
     success: {
       bg: 'bg-emerald-50',
-      text: 'text-emerald-700',
-      icon: 'text-emerald-600',
-      border: 'border-emerald-100',
+      text: 'text-stone-900',
+      icon: 'text-emerald-700',
+      border: 'border-stone-200',
     },
     warning: {
       bg: 'bg-amber-50',
-      text: 'text-amber-700',
-      icon: 'text-amber-600',
-      border: 'border-amber-100',
+      text: 'text-stone-900',
+      icon: 'text-amber-700',
+      border: 'border-stone-200',
     },
     danger: {
       bg: 'bg-rose-50',
-      text: 'text-rose-700',
-      icon: 'text-rose-600',
-      border: 'border-rose-100',
+      text: 'text-stone-900',
+      icon: 'text-rose-700',
+      border: 'border-stone-200',
     },
   };
 
   const colorScheme = colors[color] || colors.primary;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -4, scale: 1.02 }}
-      className={`card cursor-pointer border ${colorScheme.border} hover:shadow-xl transition-all duration-300`}
-    >
-      <div className="flex items-start justify-between">
-        <div className={`w-14 h-14 rounded-xl ${colorScheme.bg} flex items-center justify-center shadow-sm`}>
-          <Icon className={`w-7 h-7 ${colorScheme.icon}`} />
+    <div className={`card border ${colorScheme.border} hover:border-stone-300 transition-colors`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className={`w-10 h-10 rounded-lg ${colorScheme.bg} flex items-center justify-center shrink-0`}>
+          <Icon className={`w-5 h-5 ${colorScheme.icon}`} aria-hidden="true" />
         </div>
         {trend && (
-          <div className={`flex items-center gap-1 text-sm font-semibold ${
-            trend.type === 'up' ? 'text-emerald-600' : 'text-rose-600'
+          <div className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${
+            trend.type === 'up' ? 'text-emerald-700' : 'text-rose-700'
           }`}>
             <span>{trend.type === 'up' ? '↑' : '↓'}</span>
             <span>{trend.value}%</span>
@@ -57,10 +50,10 @@ const StatCard = ({ icon: Icon, label, value, trend, color = 'primary' }) => {
         )}
       </div>
       <div className="mt-4">
-        <div className={`text-3xl font-bold ${colorScheme.text}`}>{value}</div>
-        <div className="text-sm text-slate-600 mt-1">{label}</div>
+        <div className={`text-2xl sm:text-3xl font-bold tabular-nums ${colorScheme.text}`}>{value}</div>
+        <div className="text-sm text-stone-600 mt-0.5">{label}</div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 

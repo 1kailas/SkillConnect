@@ -6,12 +6,16 @@ import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
 import LoadingSpinner from '../../../components/LoadingSpinner';
 import AIEnhanceButton from '../../../components/AIEnhanceButton';
+import LocationPicker from '../../../components/LocationPicker';
+import { geoJsonToLatLng, resolveKeralaPoint } from '../../../utils/location';
 
 const EditJob = () => {
-  const { jobId } = useParams();
+  const { id, jobId } = useParams();
+  const currentJobId = id || jobId;
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [locationPoint, setLocationPoint] = useState(null);
   const [formData, setFormData] = useState({
     title: '',
     category: 'electrical',
@@ -48,13 +52,15 @@ const EditJob = () => {
   ];
 
   useEffect(() => {
-    fetchJob();
-  }, [jobId]);
+    if (currentJobId) {
+      fetchJob();
+    }
+  }, [currentJobId]);
 
   const fetchJob = async () => {
     try {
       setLoading(true);
-      const { data } = await api.get(`/jobs/${jobId}`);
+      const { data } = await api.get(`/jobs/${currentJobId}`);
       const job = data.data;
       
       setFormData({
@@ -73,11 +79,23 @@ const EditJob = () => {
         salaryMin: job.salary?.min?.toString() || job.salary?.amount?.toString() || '',
         salaryMax: job.salary?.max?.toString() || '',
         startDate: job.startDate ? new Date(job.startDate).toISOString().split('T')[0] : '',
-        duration: job.duration?.value ? `${job.duration.value} ${job.duration.unit}` : '',
+        duration: typeof job.duration === 'string'
+          ? job.duration
+          : job.duration?.value
+            ? `${job.duration.value} ${job.duration.unit || 'days'}`
+            : '',
         workersNeeded: job.workersNeeded || 1,
         urgency: job.urgency || 'medium',
         status: job.status || 'open',
       });
+      const point = geoJsonToLatLng(job.location);
+      if (point) {
+        setLocationPoint({
+          ...point,
+          address: job.location?.address || '',
+          city: job.location?.city || '',
+        });
+      }
     } catch (error) {
       console.error('Error fetching job:', error);
       toast.error('Failed to load job details');
@@ -95,6 +113,8 @@ const EditJob = () => {
       const salaryMin = parseFloat(formData.salaryMin) || 0;
       const salaryMax = parseFloat(formData.salaryMax) || salaryMin;
 
+      const resolvedPoint = resolveKeralaPoint({ pickedPoint: locationPoint, city: formData.city });
+
       const jobData = {
         title: formData.title,
         description: formData.description,
@@ -102,10 +122,10 @@ const EditJob = () => {
         jobType: formData.jobType,
         location: {
           type: 'Point',
-          coordinates: [76.2673, 9.9312],
-          address: formData.location || `${formData.city}, ${formData.state}`,
-          city: formData.city,
-          state: formData.state || 'Kerala',
+          coordinates: [resolvedPoint.lng, resolvedPoint.lat],
+          address: formData.location || locationPoint?.address || `${formData.city}, ${formData.state}`,
+          city: formData.city || locationPoint?.city || '',
+          state: 'Kerala',
           pincode: formData.pincode,
         },
         salary: {
@@ -122,11 +142,12 @@ const EditJob = () => {
         },
         workersNeeded: parseInt(formData.workersNeeded) || 1,
         urgency: formData.urgency || 'medium',
+        duration: formData.duration.trim() || undefined,
         status: formData.status,
         startDate: formData.startDate || undefined,
       };
 
-      await api.put(`/jobs/${jobId}`, jobData);
+      await api.put(`/jobs/${currentJobId}`, jobData);
       toast.success('Job updated successfully!');
       navigate('/dashboard/employer/jobs');
     } catch (error) {
@@ -212,6 +233,12 @@ const EditJob = () => {
                   <label className="label">Full Address</label>
                   <input type="text" name="location" value={formData.location} onChange={handleChange} className="input" />
                 </div>
+
+                <LocationPicker
+                  label="Exact job site location"
+                  initialLocation={locationPoint}
+                  onLocationSelect={(point) => setLocationPoint(point)}
+                />
 
                 <div>
                   <label className="label">Job Description *</label>
@@ -331,9 +358,9 @@ const EditJob = () => {
                 <div>
                   <h4 className="text-xl font-bold text-slate-900 mb-2">{formData.title}</h4>
                   <div className="flex flex-wrap gap-2 text-sm">
-                    <span className="badge bg-primary-100 text-primary-700">{formData.category}</span>
-                    <span className="badge bg-slate-100 text-slate-700">{formData.type}</span>
-                    <span className={`badge ${formData.status === 'active' ? 'bg-emerald-100 text-emerald-700' : formData.status === 'draft' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700'}`}>
+                    <span className="badge bg-primary-100 text-primary-700 capitalize">{formData.category}</span>
+                    <span className="badge bg-slate-100 text-slate-700 capitalize">{formData.jobType.replace(/-/g, ' ')}</span>
+                    <span className={`badge ${formData.status === 'open' ? 'bg-emerald-100 text-emerald-700' : formData.status === 'in-progress' ? 'bg-primary-100 text-primary-700' : 'bg-slate-100 text-slate-700'}`}>
                       {formData.status.charAt(0).toUpperCase() + formData.status.slice(1)}
                     </span>
                   </div>

@@ -10,6 +10,12 @@ const useAuthStore = create(
       isAuthenticated: false,
       isLoading: false,
 
+      // Set user directly
+      setUser: (user) => set((state) => ({
+        user: user ? { ...(state.user || {}), ...user } : null,
+        isAuthenticated: Boolean(user)
+      })),
+
       // Register
       register: async (userData) => {
         set({ isLoading: true });
@@ -56,6 +62,11 @@ const useAuthStore = create(
           user: null,
           isAuthenticated: false,
         });
+        try {
+          localStorage.removeItem('auth-storage');
+        } catch (_e) {
+          // Ignore
+        }
         toast.success('Logged out successfully');
       },
 

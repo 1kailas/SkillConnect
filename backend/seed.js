@@ -14,6 +14,8 @@
 
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
+import fs from 'node:fs';
+import path from 'node:path';
 import { connectDB, closeDB, getDB } from './database/sqlite.js';
 import User from './models/User.model.js';
 import Worker from './models/Worker.model.js';
@@ -21,9 +23,16 @@ import Employer from './models/Employer.model.js';
 import Job from './models/Job.model.js';
 import Review from './models/Review.model.js';
 import Notification from './models/Notification.model.js';
+import Hiring from './models/Hiring.model.js';
 import { Chat, Message } from './models/Chat.model.js';
+import { certificateUploadDir } from './middleware/upload.middleware.js';
 
 dotenv.config();
+
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== 'true') {
+  console.error('Refusing to run seed/unseed in production unless ALLOW_SEED=true');
+  process.exit(1);
+}
 
 const hashPassword = async (password) => {
   const salt = await bcrypt.genSalt(10);
@@ -40,6 +49,7 @@ export const seed = async () => {
       DELETE FROM messages;
       DELETE FROM chats;
       DELETE FROM notifications;
+      DELETE FROM hirings;
       DELETE FROM reviews;
       DELETE FROM jobs;
       DELETE FROM users;
@@ -57,6 +67,15 @@ export const seed = async () => {
       isActive: true,
       avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80'
     });
+
+
+    fs.mkdirSync(certificateUploadDir, { recursive: true });
+    const pngData = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const pdfData = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n', 'utf8');
+    fs.writeFileSync(path.join(certificateUploadDir, 'seed-wireman.png'), pngData);
+    fs.writeFileSync(path.join(certificateUploadDir, 'seed-pending.pdf'), pdfData);
+    fs.writeFileSync(path.join(certificateUploadDir, 'seed-rejected.pdf'), pdfData);
+    fs.writeFileSync(path.join(certificateUploadDir, 'seed-expired.png'), pngData);
 
     console.log('Creating Workers...');
     const workerPw = await hashPassword('password');
@@ -98,20 +117,57 @@ export const seed = async () => {
           title: 'Kerala State Electrical Inspectorate Wireman Permit',
           issuer: 'Kerala Electrical Inspectorate Department',
           issueDate: new Date('2020-04-10'),
+          expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
           certificateId: 'KEI-2020-9481',
-          fileUrl: '/uploads/wireman_license.pdf',
+          fileName: 'seed-wireman.png',
+          originalName: 'wireman-license.png',
+          status: 'verified',
           isVerified: true,
-          verifiedAt: new Date()
+          submittedAt: new Date('2020-04-10'),
+          verifiedAt: new Date(),
+          history: [{ action: 'submitted', at: new Date('2020-04-10') }, { action: 'approved', at: new Date() }]
         },
         {
           title: 'Solar PV Installation Specialist Certification',
           issuer: 'ANERT Kerala',
           issueDate: new Date('2022-08-15'),
           certificateId: 'ANERT-SPV-4421',
-          fileUrl: '/uploads/solar_cert.pdf',
-          isVerified: false
+          fileName: 'seed-pending.pdf',
+          originalName: 'solar-certification.pdf',
+          status: 'pending',
+          isVerified: false,
+          submittedAt: new Date(),
+          history: [{ action: 'submitted', at: new Date() }]
+        },
+        {
+          title: 'Industrial Panel Safety Certificate',
+          issuer: 'National Safety Council',
+          issueDate: new Date('2021-03-12'),
+          certificateId: 'NSC-PANEL-118',
+          fileName: 'seed-rejected.pdf',
+          originalName: 'panel-safety.pdf',
+          status: 'rejected',
+          isVerified: false,
+          reason: 'Document image is not legible',
+          submittedAt: new Date('2023-01-10'),
+          history: [{ action: 'submitted', at: new Date('2023-01-10') }, { action: 'rejected', at: new Date('2023-01-12'), reason: 'Document image is not legible' }]
+        },
+        {
+          title: 'Lift Wiring Safety Authorization',
+          issuer: 'Kerala Electrical Inspectorate Department',
+          issueDate: new Date('2019-05-01'),
+          expiryDate: new Date('2022-05-01'),
+          certificateId: 'KEI-LIFT-2019-77',
+          fileName: 'seed-expired.png',
+          originalName: 'lift-authorization.png',
+          status: 'verified',
+          isVerified: true,
+          submittedAt: new Date('2019-05-01'),
+          verifiedAt: new Date('2019-05-08'),
+          history: [{ action: 'submitted', at: new Date('2019-05-01') }, { action: 'approved', at: new Date('2019-05-08') }]
         }
       ],
+
       portfolio: [
         {
           title: 'Complete 4BHK Villa Smart Wiring',
@@ -378,7 +434,14 @@ export const seed = async () => {
       isActive: true,
       profession: 'Painter',
       experience: 3,
-      location: { city: 'Kochi', state: 'Kerala' },
+      location: {
+        type: 'Point',
+        coordinates: [76.2673, 9.9312],
+        address: 'Kaloor',
+        city: 'Kochi',
+        state: 'Kerala',
+        pincode: '682017'
+      },
       hourlyRate: 400
     });
 
@@ -559,6 +622,80 @@ export const seed = async () => {
       appliedAt: new Date(Date.now() - 1 * 86400000)
     });
     await job5.save();
+
+    console.log('Creating Hirings...');
+    const seedNow = new Date();
+    const trail = Array.from({ length: 8 }, (_, index) => {
+      const step = index / 7;
+      return {
+        lat: 9.9258 + (9.9288 - 9.9258) * step,
+        lng: 76.2618 + (76.2648 - 76.2618) * step,
+        at: new Date(seedNow.getTime() - (7 - index) * 45000).toISOString()
+      };
+    });
+
+    await Hiring.create({
+      employer: employerKailas._id,
+      worker: workerKailas._id,
+      source: 'direct',
+      title: 'Live Electrical Maintenance Contract',
+      description: 'Ongoing electrical maintenance and emergency repair work at the Kochi facility.',
+      status: 'active',
+      agreedAmount: 18000,
+      startDate: new Date(seedNow.getTime() - 86400000).toISOString(),
+      workLocation: {
+        lat: 9.9312,
+        lng: 76.2673,
+        address: 'MG Road',
+        city: 'Kochi'
+      },
+      sharingEnabled: true,
+      lastLocation: {
+        lat: 9.9288,
+        lng: 76.2648,
+        accuracy: 12,
+        heading: 42,
+        updatedAt: seedNow.toISOString()
+      },
+      trail,
+      hiredAt: new Date(seedNow.getTime() - 86400000).toISOString(),
+      respondedAt: new Date(seedNow.getTime() - 86400000).toISOString()
+    });
+
+    await Hiring.create({
+      employer: employerKailas._id,
+      worker: workerAnoop._id,
+      source: 'direct',
+      title: 'Backup Inverter Installation',
+      description: 'Direct hire request for inverter and backup power installation.',
+      status: 'pending',
+      agreedAmount: 8500,
+      workLocation: {
+        lat: 9.9312,
+        lng: 76.2673,
+        address: 'MG Road',
+        city: 'Kochi'
+      },
+      sharingEnabled: false,
+      lastLocation: null,
+      trail: []
+    });
+
+    await Hiring.create({
+      employer: employerKailas._id,
+      worker: workerDeepa._id,
+      source: 'direct',
+      title: 'Completed Villa Plumbing Upgrade',
+      description: 'Bathroom and kitchen plumbing fixture replacement completed for a residential client.',
+      status: 'completed',
+      agreedAmount: 12000,
+      sharingEnabled: false,
+      lastLocation: null,
+      trail: [],
+      hiredAt: new Date(seedNow.getTime() - 20 * 86400000).toISOString(),
+      respondedAt: new Date(seedNow.getTime() - 20 * 86400000).toISOString(),
+      completedAt: new Date(seedNow.getTime() - 10 * 86400000).toISOString()
+    });
 
     console.log('Creating Reviews...');
     await Review.create({

@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { FiPlus, FiEdit2, FiTrash2, FiX, FiFileText, FiAward, FiTrendingUp, FiBarChart2 } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
+import ConfirmModal from './ConfirmModal';
 
 const SkillsManager = ({ skills = [], onUpdate, isEditing = false }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingSkill, setEditingSkill] = useState(null);
+  const [skillToDelete, setSkillToDelete] = useState(null);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'chart'
   const [newSkill, setNewSkill] = useState({
     name: '',
@@ -102,14 +104,14 @@ const SkillsManager = ({ skills = [], onUpdate, isEditing = false }) => {
     toast.success('Skill updated successfully!');
   };
 
-  const handleDeleteSkill = (skillToDelete) => {
-    if (window.confirm(`Are you sure you want to delete "${skillToDelete.name}"?`)) {
-      const updatedSkills = skills.filter(skill => 
-        !(skill.name === skillToDelete.name && skill.level === skillToDelete.level)
-      );
-      onUpdate(updatedSkills);
-      toast.success('Skill deleted successfully!');
-    }
+  const confirmDeleteSkill = () => {
+    if (!skillToDelete) return;
+    const updatedSkills = skills.filter(skill =>
+      !(skill.name === skillToDelete.name && skill.level === skillToDelete.level)
+    );
+    onUpdate(updatedSkills);
+    setSkillToDelete(null);
+    toast.success('Skill deleted successfully!');
   };
 
   const SkillCard = ({ skill, index }) => (
@@ -138,7 +140,8 @@ const SkillsManager = ({ skills = [], onUpdate, isEditing = false }) => {
               <FiEdit2 className="w-4 h-4" />
             </button>
             <button
-              onClick={() => handleDeleteSkill(skill)}
+              type="button"
+              onClick={() => setSkillToDelete(skill)}
               className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition"
             >
               <FiTrash2 className="w-4 h-4" />
@@ -256,12 +259,12 @@ const SkillsManager = ({ skills = [], onUpdate, isEditing = false }) => {
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-gradient-to-br from-primary-50 to-violet-50 border border-primary-200 rounded-lg p-4">
-            <div className="text-3xl font-bold text-primary-600 mb-1">{stats.total}</div>
+          <div className="bg-gradient-to-br from-primary-50 to-emerald-50 border border-primary-200 rounded-xl p-4">
+            <div className="text-3xl font-bold text-primary-700 tabular-nums mb-1">{stats.total}</div>
             <div className="text-sm text-slate-600">Total Skills</div>
           </div>
-          <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-lg p-4">
-            <div className="text-3xl font-bold text-emerald-600 mb-1">{stats.withProof}</div>
+          <div className="bg-gradient-to-br from-secondary-50 to-amber-50 border border-secondary-200 rounded-xl p-4">
+            <div className="text-3xl font-bold text-secondary-700 tabular-nums mb-1">{stats.withProof}</div>
             <div className="text-sm text-slate-600">With Proof</div>
           </div>
         </div>
@@ -583,6 +586,15 @@ const SkillsManager = ({ skills = [], onUpdate, isEditing = false }) => {
           />
         )}
       </AnimatePresence>
+
+      <ConfirmModal
+        isOpen={Boolean(skillToDelete)}
+        title="Delete Skill"
+        message={`Are you sure you want to delete "${skillToDelete?.name}" from your profile?`}
+        confirmLabel="Delete Skill"
+        onConfirm={confirmDeleteSkill}
+        onCancel={() => setSkillToDelete(null)}
+      />
     </div>
   );
 };

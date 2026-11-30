@@ -1,4 +1,5 @@
 import aiService from '../services/ai.service.js';
+import { getSettings } from '../services/settings.service.js';
 import Worker from '../models/Worker.model.js';
 import Job from '../models/Job.model.js';
 
@@ -323,11 +324,13 @@ export const clearConversation = async (req, res, next) => {
 export const getHealth = async (req, res, next) => {
   try {
     const isConfigured = !!process.env.GROQ_API_KEY;
+    const settings = getSettings();
     
     res.status(200).json({
       success: true,
       data: {
         configured: isConfigured,
+        enabled: settings.enableAIAssistant,
         model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
         provider: 'Groq',
         features: [

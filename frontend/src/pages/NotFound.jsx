@@ -21,9 +21,9 @@ const NotFound = () => {
         >
           <div className="relative inline-block">
             <motion.span 
-              className="text-[180px] md:text-[220px] font-bold text-primary-100 leading-none select-none"
+              className="text-[160px] md:text-[210px] font-bold text-primary-100 leading-none select-none tabular-nums"
               animate={{ 
-                textShadow: ['0 0 0px rgba(59, 130, 246, 0)', '0 0 30px rgba(59, 130, 246, 0.3)', '0 0 0px rgba(59, 130, 246, 0)']
+                textShadow: ['0 0 0px rgba(5, 150, 105, 0)', '0 0 30px rgba(5, 150, 105, 0.28)', '0 0 0px rgba(5, 150, 105, 0)']
               }}
               transition={{ duration: 2, repeat: Infinity }}
             >

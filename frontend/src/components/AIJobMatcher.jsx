@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FiZap, FiLoader } from 'react-icons/fi';
+import { FiCompass, FiLoader } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import aiService from '../services/aiService';
 
@@ -15,20 +15,20 @@ const AIJobMatcher = ({ workerId, onMatchesFound }) => {
     setLoading(true);
     try {
       const response = await aiService.getJobRecommendations(workerId);
-      
+
       if (response.success && response.data) {
         const recommendations = response.data.recommendations || [];
-        
+
         if (recommendations.length > 0) {
           onMatchesFound(recommendations);
-          toast.success('AI recommendations generated!');
+          toast.success('Updated matching suggestions');
         } else {
-          toast.info('Complete your profile to get better recommendations');
+          toast('Add more skills to your profile for stronger job matches');
         }
       }
     } catch (error) {
-      console.error('Error getting AI matches:', error);
-      toast.error(error.response?.data?.message || 'Failed to get AI recommendations');
+      console.error('Error getting job matches:', error);
+      toast.error(error.response?.data?.message || 'Failed to load suggestions');
     } finally {
       setLoading(false);
     }
@@ -36,19 +36,20 @@ const AIJobMatcher = ({ workerId, onMatchesFound }) => {
 
   return (
     <button
+      type="button"
       onClick={findMatches}
       disabled={loading}
-      className="btn btn-primary flex items-center gap-2"
+      className="btn btn-secondary btn-sm"
     >
       {loading ? (
         <>
-          <FiLoader className="w-5 h-5 animate-spin" />
-          Finding best matches...
+          <FiLoader className="w-4 h-4 animate-spin" aria-hidden="true" />
+          Checking openings...
         </>
       ) : (
         <>
-          <FiZap className="w-5 h-5" />
-          Get AI Job Recommendations
+          <FiCompass className="w-4 h-4" aria-hidden="true" />
+          Check matching roles
         </>
       )}
     </button>

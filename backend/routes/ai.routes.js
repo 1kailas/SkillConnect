@@ -1,6 +1,7 @@
 import express from 'express';
 import { body } from 'express-validator';
 import { protect, optionalAuth } from '../middleware/auth.middleware.js';
+import { requireAIAssistant } from '../middleware/ai.middleware.js';
 import {
   getJobRecommendations,
   getWorkerRecommendations,
@@ -43,6 +44,9 @@ const chatValidation = [
 
 // Health check - public
 router.get('/health', getHealth);
+
+// Respect the admin platform toggle for every AI feature
+router.use(requireAIAssistant);
 
 // Chat & salary estimation - accessible publicly with optional authentication
 router.post('/chat', optionalAuth, chatValidation, chat);

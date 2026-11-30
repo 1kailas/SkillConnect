@@ -5,7 +5,14 @@
  * Usage: node unseed.js
  */
 
+import dotenv from 'dotenv';
 import { connectDB, closeDB, getDB } from './database/sqlite.js';
+
+dotenv.config();
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== 'true') {
+  console.error('Refusing to run seed/unseed in production unless ALLOW_SEED=true');
+  process.exit(1);
+}
 
 const unseed = async () => {
   try {
@@ -17,6 +24,7 @@ const unseed = async () => {
       DELETE FROM messages;
       DELETE FROM chats;
       DELETE FROM notifications;
+      DELETE FROM hirings;
       DELETE FROM reviews;
       DELETE FROM jobs;
       DELETE FROM users;

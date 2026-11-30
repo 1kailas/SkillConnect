@@ -3,6 +3,7 @@ import { FiStar, FiFilter, FiThumbsUp } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import api from '../../../lib/axios';
 import useAuthStore from '../../../store/authStore';
+import LoadingSpinner from '../../../components/LoadingSpinner';
 
 const Reviews = () => {
   const { user } = useAuthStore();
@@ -10,31 +11,21 @@ const Reviews = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchReviews();
-  }, []);
+    if (user?._id) {
+      fetchReviews();
+    } else {
+      setLoading(false);
+    }
+  }, [user?._id]);
 
   const fetchReviews = async () => {
     try {
       setLoading(true);
-      const { data } = await api.get(`/reviews?worker=${user?._id}`);
-      const fetchedReviews = data.data || [];
-      
-      if (fetchedReviews.length === 0) {
-        // Use fallback data if no reviews exist
-        setReviews([
-          { _id: '1', employer: { name: 'Ramesh Kumar', companyName: 'Kumar Constructions' }, rating: 5, createdAt: new Date(), comment: 'Excellent work! Very professional and completed the project ahead of schedule.', jobTitle: 'Electrical Installation', helpful: 12 },
-          { _id: '2', employer: { name: 'Tech Solutions', companyName: 'Tech Solutions Pvt Ltd' }, rating: 5, createdAt: new Date(), comment: 'Outstanding expertise. Very knowledgeable and efficient.', jobTitle: 'Office Setup', helpful: 8 },
-          { _id: '3', employer: { name: 'Sarah Johnson', companyName: 'Green Home Initiative' }, rating: 4, createdAt: new Date(), comment: 'Good work. Professional approach and clean work.', jobTitle: 'Solar Panel Setup', helpful: 5 },
-        ]);
-      } else {
-        setReviews(fetchedReviews);
-      }
+      const { data } = await api.get(`/reviews/${user._id}`);
+      setReviews(data.data || []);
     } catch (error) {
       console.error('Error fetching reviews:', error);
-      // Use fallback data on error
-      setReviews([
-        { _id: '1', employer: { name: 'Ramesh Kumar', companyName: 'Kumar Constructions' }, rating: 5, createdAt: new Date(), comment: 'Excellent work! Very professional.', jobTitle: 'Electrical Installation', helpful: 12 },
-      ]);
+      setReviews([]);
     } finally {
       setLoading(false);
     }
@@ -61,6 +52,24 @@ const Reviews = () => {
       <FiStar key={i} className={`w-4 h-4 ${i < rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} />
     ));
   };
+
+  const handleHelpful = async (reviewId) => {
+    try {
+      const res = await api.post(`/reviews/${reviewId}/helpful`);
+      const helpful = res.data?.data?.helpful;
+      if (Array.isArray(helpful)) {
+        setReviews(prev => prev.map(review =>
+          review._id === reviewId ? { ...review, helpful: helpful.length } : review
+        ));
+      }
+    } catch (error) {
+      console.error('Failed to mark review as helpful:', error);
+    }
+  };
+
+  if (loading) {
+    return <LoadingSpinner text="Loading reviews..." />;
+  }
 
   return (
     <div className="space-y-6">
@@ -103,9 +112,13 @@ const Reviews = () => {
       </div>
 
       <div className="space-y-4">
-        {filteredReviews.map((review, index) => (
+        {filteredReviews.map((review, index) => {
+          const reviewerName = review.reviewer?.name || review.employer?.name || 'Client';
+          const reviewerSub = review.reviewer?.companyName || review.employer?.companyName || review.reviewer?.profession || 'Verified Client';
+          const jobTitle = review.job?.title || review.jobTitle || 'Completed Project';
+          return (
           <motion.div
-            key={review.id}
+            key={review._id || review.id}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.05 }}
@@ -114,11 +127,11 @@ const Reviews = () => {
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-4">
               <div className="flex items-start gap-3">
                 <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary-500 to-secondary-500 flex items-center justify-center text-white font-bold text-lg">
-                  {(review.employer?.name || review.employer || 'U').charAt(0)}
+                  {reviewerName.charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-900">{review.employer?.name || review.employer}</h3>
-                  <p className="text-sm text-slate-600">{review.employer?.companyName || review.company}</p>
+                  <h3 className="font-semibold text-slate-900">{reviewerName}</h3>
+                  <p className="text-sm text-slate-600">{reviewerSub}</p>
                   <p className="text-xs text-slate-500 mt-1">
                     {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : review.date}
                   </p>
@@ -129,17 +142,21 @@ const Reviews = () => {
               </div>
             </div>
             <div className="bg-primary-50 border-l-4 border-primary-500 p-3 rounded mb-3">
-              <p className="text-xs font-medium text-primary-900 mb-1">Job: {review.jobTitle || review.job || 'Work Completed'}</p>
+              <p className="text-xs font-medium text-primary-900 mb-1">Job: {jobTitle}</p>
             </div>
             <p className="text-slate-700 leading-relaxed mb-4">{review.comment}</p>
             <div className="flex items-center gap-4 text-sm">
-              <button className="flex items-center gap-1 text-slate-600 hover:text-primary-600 transition">
+              <button
+                onClick={() => handleHelpful(review._id)}
+                className="flex items-center gap-1 text-slate-600 hover:text-primary-600 transition"
+              >
                 <FiThumbsUp className="w-4 h-4" />
-                <span>Helpful ({review.helpful || 0})</span>
+                <span>Helpful ({Array.isArray(review.helpful) ? review.helpful.length : (review.helpful || 0)})</span>
               </button>
             </div>
           </motion.div>
-        ))}
+          );
+        })}
       </div>
 
       {filteredReviews.length === 0 && (

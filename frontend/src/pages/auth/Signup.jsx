@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { FiUser, FiMail, FiLock, FiPhone, FiArrowRight, FiBriefcase } from 'react-icons/fi';
+import { FiUser, FiMail, FiLock, FiPhone, FiArrowRight, FiBriefcase, FiEye, FiEyeOff } from 'react-icons/fi';
 import useAuthStore from '../../store/authStore';
 
 const Signup = () => {
   const [searchParams] = useSearchParams();
-  const initialRole = searchParams.get('role') || 'worker';
-  const [role, setRole] = useState(initialRole);
+  const queryRole = searchParams.get('role') === 'employer' ? 'employer' : 'worker';
+  const [role, setRole] = useState(queryRole);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  useEffect(() => {
+    setRole(queryRole);
+  }, [queryRole]);
   
   const { register, handleSubmit, watch, formState: { errors } } = useForm({
     defaultValues: { role }
@@ -35,43 +41,45 @@ const Signup = () => {
         <h2 className="text-3xl font-heading font-bold text-slate-900 mb-2">
           Create Account
         </h2>
-        <p className="text-slate-500">Join thousands of professionals today</p>
+        <p className="text-slate-500">Join skilled professionals and employers today</p>
       </div>
 
       {/* Role Selection */}
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-2 gap-4 mb-6" role="group" aria-label="Account role">
         <button
           type="button"
+          aria-pressed={role === 'worker'}
           onClick={() => setRole('worker')}
           className={`p-4 border-2 rounded-xl transition-all duration-200 ${
             role === 'worker'
-              ? 'border-primary-500 bg-primary-50 shadow-md shadow-primary-100'
+              ? 'border-primary-600 bg-primary-50 shadow-sm'
               : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
           }`}
         >
           <FiUser className={`mx-auto mb-2 text-2xl ${
-            role === 'worker' ? 'text-primary-600' : 'text-slate-400'
-          }`} />
-          <div className={`font-semibold ${
+            role === 'worker' ? 'text-primary-700' : 'text-slate-400'
+          }`} aria-hidden="true" />
+          <div className={`font-semibold text-sm ${
             role === 'worker' ? 'text-slate-900' : 'text-slate-600'
-          }`}>I'm a Worker</div>
+          }`}>I&apos;m a Worker</div>
         </button>
 
         <button
           type="button"
+          aria-pressed={role === 'employer'}
           onClick={() => setRole('employer')}
           className={`p-4 border-2 rounded-xl transition-all duration-200 ${
             role === 'employer'
-              ? 'border-primary-500 bg-primary-50 shadow-md shadow-primary-100'
+              ? 'border-primary-600 bg-primary-50 shadow-sm'
               : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
           }`}
         >
           <FiBriefcase className={`mx-auto mb-2 text-2xl ${
-            role === 'employer' ? 'text-primary-600' : 'text-slate-400'
-          }`} />
-          <div className={`font-semibold ${
+            role === 'employer' ? 'text-primary-700' : 'text-slate-400'
+          }`} aria-hidden="true" />
+          <div className={`font-semibold text-sm ${
             role === 'employer' ? 'text-slate-900' : 'text-slate-600'
-          }`}>I'm an Employer</div>
+          }`}>I&apos;m an Employer</div>
         </button>
       </div>
 
@@ -204,11 +212,13 @@ const Signup = () => {
 
         {/* Password */}
         <div>
-          <label className="label">Password</label>
+          <label htmlFor="signup-password" className="label">Password</label>
           <div className="relative">
-            <FiLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" />
+            <FiLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
-              type="password"
+              id="signup-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               {...register('password', {
                 required: 'Password is required',
                 minLength: {
@@ -216,33 +226,51 @@ const Signup = () => {
                   message: 'Password must be at least 6 characters',
                 },
               })}
-              className="input pl-12"
+              className="input pl-12 pr-12"
               placeholder="Create a password"
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword(prev => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg"
+            >
+              {showPassword ? <FiEyeOff size={18} aria-hidden="true" /> : <FiEye size={18} aria-hidden="true" />}
+            </button>
           </div>
           {errors.password && (
-            <p className="text-rose-500 text-sm mt-1">{errors.password.message}</p>
+            <p className="text-rose-600 text-xs font-medium mt-1" role="alert">{errors.password.message}</p>
           )}
         </div>
 
         {/* Confirm Password */}
         <div>
-          <label className="label">Confirm Password</label>
+          <label htmlFor="signup-confirm-password" className="label">Confirm Password</label>
           <div className="relative">
-            <FiLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" />
+            <FiLock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
-              type="password"
+              id="signup-confirm-password"
+              type={showConfirmPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               {...register('confirmPassword', {
                 required: 'Please confirm your password',
                 validate: (value) =>
                   value === password || 'Passwords do not match',
               })}
-              className="input pl-12"
+              className="input pl-12 pr-12"
               placeholder="Confirm your password"
             />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword(prev => !prev)}
+              aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg"
+            >
+              {showConfirmPassword ? <FiEyeOff size={18} aria-hidden="true" /> : <FiEye size={18} aria-hidden="true" />}
+            </button>
           </div>
           {errors.confirmPassword && (
-            <p className="text-rose-500 text-sm mt-1">{errors.confirmPassword.message}</p>
+            <p className="text-rose-600 text-xs font-medium mt-1" role="alert">{errors.confirmPassword.message}</p>
           )}
         </div>
 

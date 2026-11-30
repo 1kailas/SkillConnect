@@ -1,21 +1,24 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { FiUser, FiLock, FiBell, FiShield, FiTrash2, FiSave } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
 import useAuthStore from '../../../store/authStore';
+import ConfirmModal from '../../../components/ConfirmModal';
 
 const Settings = () => {
-  const { user, setUser } = useAuthStore();
+  const { user, setUser, logout } = useAuthStore();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('account');
   const [accountForm, setAccountForm] = useState({
     name: user?.name || '',
     email: user?.email || '',
     phone: user?.phone || '',
-    industry: 'Construction',
-    language: 'English',
-    timeZone: 'IST (UTC +5:30)',
-    hiring: true
+    industry: user?.industry || 'Construction',
+    language: user?.language || 'English',
+    timeZone: user?.timeZone || 'IST (UTC +5:30)',
+    hiring: user?.hiring !== false
   });
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: '',
@@ -24,17 +27,9 @@ const Settings = () => {
   });
   const [savingAccount, setSavingAccount] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-
-  useEffect(() => {
-    if (user) {
-      setAccountForm(prev => ({
-        ...prev,
-        name: user.name || prev.name,
-        email: user.email || prev.email,
-        phone: user.phone || prev.phone
-      }));
-    }
-  }, [user]);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [notifications, setNotifications] = useState({
     emailApplications: true,
@@ -44,6 +39,33 @@ const Settings = () => {
     pushMessages: true,
     smsImportant: true,
   });
+
+  const [privacy, setPrivacy] = useState({
+    profileVisible: true,
+    showContact: true,
+    showHiringStatus: true,
+  });
+
+  useEffect(() => {
+    if (user) {
+      setAccountForm(prev => ({
+        ...prev,
+        name: user.name || prev.name,
+        email: user.email || prev.email,
+        phone: user.phone || prev.phone,
+        industry: user.industry || prev.industry,
+        language: user.language || prev.language,
+        timeZone: user.timeZone || prev.timeZone,
+        hiring: user.hiring !== false
+      }));
+      if (user.preferences?.notifications) {
+        setNotifications(prev => ({ ...prev, ...user.preferences.notifications }));
+      }
+      if (user.preferences?.privacy) {
+        setPrivacy(prev => ({ ...prev, ...user.preferences.privacy }));
+      }
+    }
+  }, [user]);
 
   const tabs = [
     { id: 'account', label: 'Account', icon: FiUser },
@@ -58,7 +80,11 @@ const Settings = () => {
       setSavingAccount(true);
       const { data } = await api.put('/auth/update-profile', {
         name: accountForm.name,
-        phone: accountForm.phone
+        phone: accountForm.phone,
+        industry: accountForm.industry,
+        language: accountForm.language,
+        timeZone: accountForm.timeZone,
+        hiring: accountForm.hiring
       });
       if (data.data) {
         setUser(data.data);
@@ -103,13 +129,45 @@ const Settings = () => {
     }
   };
 
-  const handleSaveNotifications = () => {
-    toast.success('Notification preferences updated!');
+  const handleSaveNotifications = async () => {
+    try {
+      setSavingPreferences(true);
+      const { data } = await api.put('/auth/update-profile', {
+        preferences: { notifications, privacy }
+      });
+      if (data.data) setUser(data.data);
+      toast.success('Notification preferences saved!');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save preferences');
+    } finally {
+      setSavingPreferences(false);
+    }
   };
 
-  const handleDeleteAccount = () => {
-    if (window.confirm('Are you sure you want to delete your company account? This action cannot be undone.')) {
-      toast.error('Account deletion requested. You will receive a confirmation email.');
+  const handleSavePrivacy = async (nextPrivacy) => {
+    setPrivacy(nextPrivacy);
+    try {
+      const { data } = await api.put('/auth/update-profile', {
+        preferences: { notifications, privacy: nextPrivacy }
+      });
+      if (data.data) setUser(data.data);
+      toast.success('Privacy settings updated');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update privacy settings');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    try {
+      setDeletingAccount(true);
+      await api.delete('/employers/profile');
+      setShowDeleteConfirm(false);
+      logout();
+      navigate('/');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to deactivate company account');
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -337,8 +395,8 @@ const Settings = () => {
                     />
                   </div>
                 </div>
-                <button onClick={handleSaveNotifications} className="btn btn-primary">
-                  <FiSave /> Save Preferences
+                <button onClick={handleSaveNotifications} disabled={savingPreferences} className="btn btn-primary">
+                  <FiSave /> {savingPreferences ? 'Saving...' : 'Save Preferences'}
                 </button>
               </div>
             </motion.div>
@@ -354,21 +412,36 @@ const Settings = () => {
                       <h3 className="font-medium text-slate-900">Company Profile Visibility</h3>
                       <p className="text-sm text-slate-600">Make your company profile visible to workers</p>
                     </div>
-                    <input type="checkbox" className="w-4 h-4 text-primary-600" defaultChecked />
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 text-primary-600"
+                      checked={privacy.profileVisible}
+                      onChange={(e) => handleSavePrivacy({ ...privacy, profileVisible: e.target.checked })}
+                    />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="font-medium text-slate-900">Show Contact Information</h3>
                       <p className="text-sm text-slate-600">Display phone and email on public profile</p>
                     </div>
-                    <input type="checkbox" className="w-4 h-4 text-primary-600" defaultChecked />
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 text-primary-600"
+                      checked={privacy.showContact}
+                      onChange={(e) => handleSavePrivacy({ ...privacy, showContact: e.target.checked })}
+                    />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="font-medium text-slate-900">Show Hiring Status</h3>
                       <p className="text-sm text-slate-600">Display if company is actively hiring</p>
                     </div>
-                    <input type="checkbox" className="w-4 h-4 text-primary-600" defaultChecked />
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 text-primary-600"
+                      checked={privacy.showHiringStatus}
+                      onChange={(e) => handleSavePrivacy({ ...privacy, showHiringStatus: e.target.checked })}
+                    />
                   </div>
                 </div>
               </div>
@@ -377,10 +450,10 @@ const Settings = () => {
                 <h2 className="text-xl font-semibold text-rose-900 mb-4">Danger Zone</h2>
                 <div className="space-y-4">
                   <div>
-                    <h3 className="font-medium text-rose-900">Delete Company Account</h3>
-                    <p className="text-sm text-rose-700 mb-3">Once you delete your account, there is no going back. All your job postings and data will be permanently deleted.</p>
-                    <button onClick={handleDeleteAccount} className="btn bg-rose-600 hover:bg-rose-700 text-white">
-                      <FiTrash2 /> Delete Company Account
+                    <h3 className="font-medium text-rose-900">Deactivate Company Account</h3>
+                    <p className="text-sm text-rose-700 mb-3">Once you deactivate your account, your active session will end and your company profile will be hidden.</p>
+                    <button onClick={() => setShowDeleteConfirm(true)} className="btn bg-rose-600 hover:bg-rose-700 text-white">
+                      <FiTrash2 /> Deactivate Company Account
                     </button>
                   </div>
                 </div>
@@ -389,6 +462,16 @@ const Settings = () => {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={showDeleteConfirm}
+        title="Deactivate Company Account"
+        message="Are you sure you want to deactivate your company account? You will be signed out immediately."
+        confirmLabel="Deactivate Account"
+        loading={deletingAccount}
+        onConfirm={handleDeleteAccount}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </div>
   );
 };

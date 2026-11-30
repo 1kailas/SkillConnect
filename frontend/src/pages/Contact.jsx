@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FiMail, FiPhone, FiMapPin, FiSend, FiClock, FiMessageSquare, FiUser, FiCheckCircle, FiAlertCircle, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -41,18 +42,14 @@ const Contact = () => {
     
     setLoading(true);
     try {
-      try {
-        await api.post('/contact', formData);
-      } catch (apiError) {
-        console.log('Contact API not available, simulating success');
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      }
+      await api.post('/contact', formData);
       setSubmitted(true);
-      toast.success('Message sent successfully! We\'ll get back to you soon.');
+      toast.success("Message sent successfully! Our team will contact you soon.");
       setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
     } catch (error) {
-      console.error('Error sending message:', error);
-      toast.error('Failed to send message. Please try again.');
+      console.error('Error sending contact message:', error);
+      const msg = error.response?.data?.message || 'Failed to send message. Please try again.';
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -83,83 +80,68 @@ const Contact = () => {
   ];
 
   const faqs = [
-    { question: 'How do I register as a worker?', answer: 'Click "Sign Up" and select "I\'m a Worker". Fill in your details, add your skills and certificates to get started. The process takes less than 5 minutes.' },
-    { question: 'Is there any registration fee?', answer: 'No! Registration is completely free for both workers and employers. We only charge a small commission when a job is successfully completed.' },
-    { question: 'How is certificate verification done?', answer: 'We use AI-powered verification to authenticate certificates. Our system cross-references with government databases and uses image analysis. Verified certificates appear with a badge on profiles.' },
-    { question: 'How do I contact a worker?', answer: 'Once you create an employer account, you can directly message workers through our platform\'s secure messaging system. You can also see their contact details after hiring.' },
-    { question: 'What areas do you cover?', answer: 'We currently serve all major cities across Kerala including Kochi, Thiruvananthapuram, Kozhikode, Kottayam, Alappuzha, Kollam, Thrissur, and more. We\'re expanding rapidly!' },
+    { question: 'How do I register as a worker?', answer: 'Select "Create account", choose "Worker", and add your trade, city, hourly rate, and certificates.' },
+    { question: 'Is there any registration fee?', answer: 'No. Registration is free for both workers and employers, with zero commission on pay.' },
+    { question: 'How is certificate verification done?', answer: 'Workers submit ITI, Wireman, or trade certificates inside their dashboard for administrator document review before receiving a verified badge.' },
+    { question: 'How do I contact a worker?', answer: 'Open any worker profile and use direct messaging, or post a job listing to receive applications.' },
+    { question: 'What areas do you cover?', answer: 'SkillConnect serves cities and towns across Kerala including Kochi, Thiruvananthapuram, Kozhikode, Kottayam, Alappuzha, Kollam, and Thrissur.' },
   ];
 
   if (submitted) {
     return (
-      <div className="py-20 min-h-screen flex items-center justify-center bg-slate-50">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.9 }} 
-          animate={{ opacity: 1, scale: 1 }} 
-          className="text-center max-w-md mx-auto p-8"
-        >
-          <motion.div 
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 200, delay: 0.1 }}
-            className="w-24 h-24 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6"
-          >
-            <FiCheckCircle className="w-12 h-12 text-emerald-600" />
-          </motion.div>
-          <h2 className="text-3xl font-heading font-bold text-slate-900 mb-4">Message Sent!</h2>
-          <p className="text-slate-600 mb-8 leading-relaxed">
-            Thank you for reaching out. Our team will review your message and get back to you within 24 hours.
+      <div className="py-16 min-h-screen flex items-center justify-center">
+        <div className="card text-center max-w-md mx-4 p-8">
+          <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center mx-auto mb-5">
+            <FiCheckCircle className="w-8 h-8 text-emerald-700" aria-hidden="true" />
+          </div>
+          <h1 className="text-2xl font-heading font-bold text-stone-900 mb-2">Message Sent</h1>
+          <p className="text-sm text-stone-600 mb-6 leading-relaxed">
+            Thank you for reaching out. Our team will review your inquiry and reply within 24 hours.
           </p>
-          <div className="space-y-3">
-            <button onClick={() => setSubmitted(false)} className="btn btn-primary w-full">
+          <div className="space-y-2.5">
+            <button type="button" onClick={() => setSubmitted(false)} className="btn btn-primary w-full">
               Send Another Message
             </button>
-            <a href="/" className="btn btn-outline w-full">Back to Home</a>
+            <Link to="/" className="btn btn-outline w-full">Back to Home</Link>
           </div>
-        </motion.div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="py-12 bg-slate-50 min-h-screen">
+    <div className="py-10 sm:py-12 min-h-screen">
       <div className="container-custom">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center mb-12">
-          <h1 className="text-4xl md:text-5xl font-heading font-bold text-slate-900 mb-4">Get In Touch</h1>
-          <p className="text-xl text-slate-600 max-w-2xl mx-auto">Have questions about SkillConnect? We'd love to hear from you. Send us a message and we'll respond as soon as possible.</p>
-        </motion.div>
+        <div className="max-w-2xl mb-8">
+          <h1 className="text-3xl font-heading font-bold text-stone-900 mb-2">Contact &amp; Support</h1>
+          <p className="text-stone-600 text-sm sm:text-base">Have a question about hiring, verification, or your account? Send us a message below.</p>
+        </div>
 
         {/* Contact Info Cards */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
-          {contactInfo.map((info, index) => {
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+          {contactInfo.map((info) => {
             const Icon = info.icon;
             return (
-              <motion.div 
-                key={index} 
-                initial={{ opacity: 0, y: 20 }} 
-                animate={{ opacity: 1, y: 0 }} 
-                transition={{ delay: index * 0.1 }} 
-                className="card text-center hover:shadow-lg transition-all group"
-              >
-                <div className="w-14 h-14 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:bg-primary-200 transition-colors">
-                  <Icon className="w-6 h-6 text-primary-600" />
+              <div key={info.title} className="card p-5">
+                <div className="w-10 h-10 bg-stone-100 border border-stone-200 rounded-lg flex items-center justify-center mb-3">
+                  <Icon className="w-5 h-5 text-primary-700" aria-hidden="true" />
                 </div>
-                <h3 className="font-heading font-bold text-slate-900 mb-2">{info.title}</h3>
+                <h2 className="font-heading font-bold text-sm text-stone-900 mb-1">{info.title}</h2>
                 {info.link ? (
-                  <a href={info.link} className="text-slate-600 text-sm hover:text-primary-600 transition">{info.content}</a>
+                  <a href={info.link} className="text-stone-600 text-sm hover:text-primary-800 break-words">{info.content}</a>
                 ) : (
-                  <p className="text-slate-600 text-sm">{info.content}</p>
+                  <p className="text-stone-600 text-sm">{info.content}</p>
                 )}
-              </motion.div>
+              </div>
             );
           })}
         </div>
 
         <div className="grid lg:grid-cols-2 gap-8">
           {/* Contact Form */}
-          <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="card">
-            <h2 className="text-2xl font-heading font-bold text-slate-900 mb-6 flex items-center gap-2">
-              <FiMessageSquare className="text-primary-600" />
+          <div className="card">
+            <h2 className="text-xl font-heading font-bold text-stone-900 mb-6 flex items-center gap-2">
+              <FiMessageSquare className="text-primary-700" aria-hidden="true" />
               Send us a Message
             </h2>
             <form onSubmit={handleSubmit} className="space-y-5" noValidate>
@@ -257,12 +239,12 @@ const Contact = () => {
                 )}
               </button>
             </form>
-          </motion.div>
+          </div>
 
           {/* FAQ Section */}
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
+          <div className="space-y-6">
             <div className="card">
-              <h2 className="text-2xl font-heading font-bold text-slate-900 mb-6">Frequently Asked Questions</h2>
+              <h2 className="text-xl font-heading font-bold text-stone-900 mb-5">Frequently Asked Questions</h2>
               <div className="space-y-3">
                 {faqs.map((faq, index) => (
                   <div key={index} className="border border-slate-200 rounded-lg overflow-hidden">
@@ -297,16 +279,16 @@ const Contact = () => {
             </div>
 
             {/* Urgent Help Card */}
-            <div className="card bg-gradient-to-br from-primary-500 to-primary-600 text-white">
-              <h3 className="text-xl font-heading font-bold mb-3">Need Urgent Help?</h3>
-              <p className="text-primary-100 mb-4">
-                Our support team is available during business hours for urgent issues.
+            <div className="card bg-stone-50">
+              <h3 className="text-lg font-heading font-bold text-stone-900 mb-1.5">Phone Support</h3>
+              <p className="text-sm text-stone-600 mb-4">
+                Available Monday to Saturday, 9:00 AM – 6:00 PM IST.
               </p>
-              <a href="tel:+914841234567" className="btn bg-white text-primary-600 hover:bg-primary-50 w-full">
-                <FiPhone /> Call Now: +91 484 123 4567
+              <a href="tel:+914841234567" className="btn btn-outline w-full">
+                <FiPhone aria-hidden="true" /> Call +91 484 123 4567
               </a>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </div>

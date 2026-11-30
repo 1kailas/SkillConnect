@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FiZap, FiLoader } from 'react-icons/fi';
+import { FiPlusCircle, FiLoader } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import aiService from '../services/aiService';
 
@@ -8,31 +8,28 @@ const AISkillRecommender = ({ currentProfession, currentSkills = [], onSkillsRec
 
   const getRecommendations = async () => {
     if (!currentProfession) {
-      toast.error('Please select your profession first');
+      toast.error('Please set your trade/profession first');
       return;
     }
 
     setLoading(true);
     try {
       const response = await aiService.getSkillRecommendations(currentProfession, currentSkills);
-      
+
       if (response.success && response.data) {
         const skills = response.data.recommendedSkills || [];
-        
+
         if (skills.length > 0) {
-          // Extract skill names from the detailed recommendations
-          const skillNames = skills.map(s => 
-            typeof s === 'string' ? s : s.skill
-          );
+          const skillNames = skills.map(s => (typeof s === 'string' ? s : s.skill));
           onSkillsRecommended(skillNames);
-          toast.success('Skill recommendations generated!');
+          toast.success('Loaded related trade skills');
         } else {
-          toast.info('No additional skills recommended at this time');
+          toast('No additional skill suggestions found right now');
         }
       }
     } catch (error) {
-      console.error('Error getting skill recommendations:', error);
-      toast.error(error.response?.data?.message || 'Failed to get recommendations');
+      console.error('Error getting skill suggestions:', error);
+      toast.error(error.response?.data?.message || 'Failed to get suggestions');
     } finally {
       setLoading(false);
     }
@@ -40,19 +37,20 @@ const AISkillRecommender = ({ currentProfession, currentSkills = [], onSkillsRec
 
   return (
     <button
+      type="button"
       onClick={getRecommendations}
       disabled={loading}
-      className="btn btn-primary w-full sm:w-auto"
+      className="btn btn-outline btn-sm"
     >
       {loading ? (
         <>
-          <FiLoader className="w-5 h-5 animate-spin" />
-          Getting suggestions...
+          <FiLoader className="w-4 h-4 animate-spin" aria-hidden="true" />
+          Loading...
         </>
       ) : (
         <>
-          <FiZap className="w-5 h-5" />
-          Get AI Skill Suggestions
+          <FiPlusCircle className="w-4 h-4" aria-hidden="true" />
+          Suggest related skills
         </>
       )}
     </button>

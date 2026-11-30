@@ -4,20 +4,56 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import LoadingSpinner from '../../components/LoadingSpinner';
+import useAuthStore from '../../store/authStore';
 
 const Notifications = () => {
+  const { user } = useAuthStore();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const iconMap = {
     application: { icon: FiBriefcase, color: 'text-primary-600', bgColor: 'bg-primary-50' },
+    job_application: { icon: FiBriefcase, color: 'text-primary-600', bgColor: 'bg-primary-50' },
+    job_hired: { icon: FiCheck, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
     message: { icon: FiMessageSquare, color: 'text-primary-600', bgColor: 'bg-primary-50' },
-    job: { icon: FiBriefcase, color: 'text-violet-600', bgColor: 'bg-violet-50' },
+    job: { icon: FiBriefcase, color: 'text-secondary-700', bgColor: 'bg-secondary-50' },
     review: { icon: FiStar, color: 'text-amber-600', bgColor: 'bg-amber-50' },
     verification: { icon: FiUserCheck, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
+    certificate: { icon: FiUserCheck, color: 'text-amber-600', bgColor: 'bg-amber-50' },
+    certificate_verified: { icon: FiUserCheck, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
     alert: { icon: FiAlertCircle, color: 'text-rose-600', bgColor: 'bg-rose-50' },
     success: { icon: FiCheck, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
     default: { icon: FiBell, color: 'text-slate-600', bgColor: 'bg-slate-50' },
+  };
+
+  const getNotificationLink = (notif) => {
+    if (notif.link && typeof notif.link === 'string' && notif.link.startsWith('/')) {
+      return notif.link;
+    }
+    const role = user?.role || 'worker';
+    switch (notif.type) {
+      case 'message':
+        return `/dashboard/${role}/messages`;
+      case 'application':
+      case 'job_application':
+      case 'job_hired':
+      case 'success':
+        if (role === 'admin') return '/dashboard/admin/jobs';
+        return `/dashboard/${role}/applications`;
+      case 'job':
+        return `/dashboard/${role}/jobs`;
+      case 'review':
+        return `/dashboard/${role}/reviews`;
+      case 'verification':
+      case 'certificate':
+      case 'certificate_verified':
+        return role === 'admin' ? '/dashboard/admin/certificates' : `/dashboard/${role}/certificates`;
+      case 'alert':
+        return role === 'admin' ? '/dashboard/admin/inquiries' : `/dashboard/${role}/notifications`;
+      default:
+        return null;
+    }
   };
 
   useEffect(() => {
@@ -44,19 +80,10 @@ const Notifications = () => {
         };
       });
       
-      if (formattedNotifs.length === 0) {
-        // Use fallback data if no notifications
-        setNotifications([
-          { id: 1, type: 'job', title: 'Welcome to SkillConnect!', message: 'Start exploring jobs and opportunities near you.', time: 'Just now', read: false, icon: FiBriefcase, color: 'text-primary-600', bgColor: 'bg-primary-50' },
-        ]);
-      } else {
-        setNotifications(formattedNotifs);
-      }
+      setNotifications(formattedNotifs);
     } catch (error) {
       console.error('Error fetching notifications:', error);
-      setNotifications([
-        { id: 1, type: 'alert', title: 'Welcome!', message: 'Your notification center is ready.', time: 'Just now', read: false, icon: FiBell, color: 'text-primary-600', bgColor: 'bg-primary-50' },
-      ]);
+      setNotifications([]);
     } finally {
       setLoading(false);
     }
@@ -86,13 +113,17 @@ const Notifications = () => {
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
+  if (loading) {
+    return <LoadingSpinner text="Loading notifications..." />;
+  }
+
   const markAsRead = async (id) => {
     try {
       await api.put(`/notifications/${id}/read`);
       setNotifications(notifs => notifs.map(n => n.id === id ? { ...n, read: true } : n));
+      window.dispatchEvent(new Event('notifications-updated'));
     } catch (error) {
-      // Still update locally even if API fails
-      setNotifications(notifs => notifs.map(n => n.id === id ? { ...n, read: true } : n));
+      toast.error(error.response?.data?.message || 'Failed to mark notification as read');
     }
   };
 
@@ -100,10 +131,10 @@ const Notifications = () => {
     try {
       await api.put('/notifications/read-all');
       setNotifications(notifs => notifs.map(n => ({ ...n, read: true })));
+      window.dispatchEvent(new Event('notifications-updated'));
       toast.success('All notifications marked as read');
     } catch (error) {
-      setNotifications(notifs => notifs.map(n => ({ ...n, read: true })));
-      toast.success('All notifications marked as read');
+      toast.error(error.response?.data?.message || 'Failed to mark notifications as read');
     }
   };
 
@@ -111,10 +142,10 @@ const Notifications = () => {
     try {
       await api.delete(`/notifications/${id}`);
       setNotifications(notifs => notifs.filter(n => n.id !== id));
+      window.dispatchEvent(new Event('notifications-updated'));
       toast.success('Notification deleted');
     } catch (error) {
-      setNotifications(notifs => notifs.filter(n => n.id !== id));
-      toast.success('Notification deleted');
+      toast.error(error.response?.data?.message || 'Failed to delete notification');
     }
   };
 
@@ -201,19 +232,9 @@ const Notifications = () => {
                     <p className="text-slate-700 mb-2">{notif.message}</p>
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-slate-500">{notif.time}</span>
-                      {(notif.type === 'application' || notif.type === 'job') && (
-                        <Link to="/worker/jobs" className="text-sm text-primary-600 hover:text-primary-700 font-medium">
-                          View Details →
-                        </Link>
-                      )}
-                      {notif.type === 'message' && (
-                        <Link to="/messages" className="text-sm text-primary-600 hover:text-primary-700 font-medium">
-                          Reply →
-                        </Link>
-                      )}
-                      {notif.type === 'review' && (
-                        <Link to="/worker/reviews" className="text-sm text-primary-600 hover:text-primary-700 font-medium">
-                          View Review →
+                      {getNotificationLink(notif) && (
+                        <Link to={getNotificationLink(notif)} className="text-sm text-primary-600 hover:text-primary-700 font-medium">
+                          {notif.type === 'message' ? 'Reply →' : notif.type === 'review' ? 'View Review →' : 'View Details →'}
                         </Link>
                       )}
                     </div>

@@ -1,14 +1,18 @@
 import { useState, useEffect } from 'react';
-import { FiStar, FiSearch, FiTrash2, FiUser, FiBriefcase, FiFilter, FiThumbsUp, FiMessageSquare } from 'react-icons/fi';
+import { FiStar, FiSearch, FiTrash2, FiBriefcase, FiThumbsUp, FiMessageSquare } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
+import LoadingSpinner from '../../../components/LoadingSpinner';
+import ConfirmModal from '../../../components/ConfirmModal';
 
 const Reviews = () => {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [ratingFilter, setRatingFilter] = useState('all');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchReviews();
@@ -27,16 +31,20 @@ const Reviews = () => {
     }
   };
 
-  const handleDeleteReview = async (reviewId) => {
-    if (!window.confirm('Are you sure you want to delete this review?')) return;
+  const confirmDeleteReview = async () => {
+    if (!deleteTarget) return;
 
     try {
-      await api.delete(`/reviews/${reviewId}`);
-      setReviews(prev => prev.filter(r => r._id !== reviewId));
+      setDeleting(true);
+      await api.delete(`/reviews/${deleteTarget._id}`);
+      setReviews(prev => prev.filter(r => r._id !== deleteTarget._id));
       toast.success('Review deleted successfully');
+      setDeleteTarget(null);
     } catch (error) {
       console.error('Failed to delete review:', error);
       toast.error('Failed to delete review');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -55,9 +63,13 @@ const Reviews = () => {
 
   const avgRating = reviews.length > 0
     ? (reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length).toFixed(1)
-    : '5.0';
+    : '0.0';
 
   const fiveStarCount = reviews.filter(r => Number(r.rating) >= 5).length;
+
+  if (loading) {
+    return <LoadingSpinner text="Loading review moderation list..." />;
+  }
 
   return (
     <div className="space-y-6">
@@ -199,7 +211,7 @@ const Reviews = () => {
                 <div className="flex md:flex-col items-center justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => handleDeleteReview(rev._id)}
+                    onClick={() => setDeleteTarget(rev)}
                     className="btn btn-outline text-rose-600 hover:text-rose-700 hover:border-rose-300 text-xs px-3 py-1.5 flex items-center gap-1"
                     title="Delete inappropriate or spam review"
                   >
@@ -211,6 +223,16 @@ const Reviews = () => {
           ))
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete Review"
+        message="Are you sure you want to delete this review? The recipient's rating will be recalculated automatically."
+        confirmLabel="Delete Review"
+        loading={deleting}
+        onConfirm={confirmDeleteReview}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

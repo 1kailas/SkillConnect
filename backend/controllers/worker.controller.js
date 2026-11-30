@@ -1,5 +1,21 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import Worker from '../models/Worker.model.js';
-import { safeRegex } from '../utils/sanitize.js';
+import User from '../models/User.model.js';
+import Notification from '../models/Notification.model.js';
+import { safeRegex, sanitizeInput } from '../utils/sanitize.js';
+import { uploadDir, certificateUploadDir } from '../middleware/upload.middleware.js';
+import { presentWorkerOwner, presentWorkerPublic, presentCertificate, isCertificateEffectivelyVerified } from '../utils/presenters.js';
+import { recomputeWorkerVerification } from '../services/certificate.service.js';
+
+const CITY_ALIASES = {
+  trivandrum: ['trivandrum', 'thiruvananthapuram'],
+  thiruvananthapuram: ['thiruvananthapuram', 'trivandrum'],
+  kochi: ['kochi', 'ernakulam'],
+  ernakulam: ['ernakulam', 'kochi'],
+  calicut: ['calicut', 'kozhikode'],
+  kozhikode: ['kozhikode', 'calicut']
+};
 
 // @desc    Get all workers
 // @route   GET /api/workers
@@ -8,6 +24,8 @@ export const getWorkers = async (req, res, next) => {
   try {
     const {
       skill,
+      profession,
+      search,
       city,
       rating,
       availability,
@@ -17,13 +35,34 @@ export const getWorkers = async (req, res, next) => {
     } = req.query;
 
     const query = { isActive: true };
+    if (req.query.verified === 'true') query.isVerified = true;
 
     if (skill) {
       query['skills.name'] = { $regex: safeRegex(skill), $options: 'i' };
     }
 
+    if (profession) {
+      query.profession = safeRegex(profession.trim());
+    }
+
+    if (search && search.trim() !== '') {
+      const reg = safeRegex(search.trim());
+      query.$or = [
+        { name: reg },
+        { profession: reg },
+        { 'skills.name': reg },
+        { 'location.city': reg }
+      ];
+    }
+
     if (city) {
-      query['location.city'] = safeRegex(city);
+      const normalizedCity = city.trim().toLowerCase();
+      const aliases = CITY_ALIASES[normalizedCity];
+      if (aliases) {
+        query['location.city'] = { $in: aliases.map(a => safeRegex(a)) };
+      } else {
+        query['location.city'] = safeRegex(city.trim());
+      }
     }
 
     if (rating) {
@@ -36,13 +75,20 @@ export const getWorkers = async (req, res, next) => {
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const workers = await Worker.find(query)
-      .sort(sortBy)
-      .limit(parseInt(limit))
-      .skip(skip)
-      .select('-password');
-
-    const total = await Worker.countDocuments(query);
+    let workerQuery = Worker.find(query).sort(sortBy).select('-password');
+    let workers;
+    let total;
+    if (req.query.verified === 'true') {
+      delete query.isVerified;
+      workerQuery = Worker.find(query).sort(sortBy).select('-password');
+      const allWorkers = await workerQuery;
+      const verifiedWorkers = allWorkers.filter((worker) => (worker.certificates || []).some(isCertificateEffectivelyVerified));
+      total = verifiedWorkers.length;
+      workers = verifiedWorkers.slice(skip, skip + parseInt(limit));
+    } else {
+      workers = await workerQuery.limit(parseInt(limit)).skip(skip);
+      total = await Worker.countDocuments(query);
+    }
 
     res.status(200).json({
       success: true,
@@ -50,7 +96,7 @@ export const getWorkers = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: workers
+      data: await Promise.all(workers.map((worker) => presentWorkerPublic(worker, req.user)))
     });
   } catch (error) {
     next(error);
@@ -74,6 +120,7 @@ export const searchWorkers = async (req, res, next) => {
     } = req.query;
 
     let query = { isActive: true };
+    if (req.query.verified === 'true') query.isVerified = true;
 
     // Geospatial search
     if (lat && lng) {
@@ -103,12 +150,18 @@ export const searchWorkers = async (req, res, next) => {
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const workers = await Worker.find(query)
-      .limit(parseInt(limit))
-      .skip(skip)
-      .select('-password');
-
-    const total = await Worker.countDocuments(query);
+    let workers;
+    let total;
+    if (req.query.verified === 'true') {
+      delete query.isVerified;
+      const allWorkers = await Worker.find(query).select('-password');
+      const verifiedWorkers = allWorkers.filter((worker) => (worker.certificates || []).some(isCertificateEffectivelyVerified));
+      total = verifiedWorkers.length;
+      workers = verifiedWorkers.slice(skip, skip + parseInt(limit));
+    } else {
+      workers = await Worker.find(query).limit(parseInt(limit)).skip(skip).select('-password');
+      total = await Worker.countDocuments(query);
+    }
 
     res.status(200).json({
       success: true,
@@ -116,7 +169,7 @@ export const searchWorkers = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: workers
+      data: await Promise.all(workers.map((worker) => presentWorkerPublic(worker, req.user)))
     });
   } catch (error) {
     next(error);
@@ -139,7 +192,7 @@ export const getWorker = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: worker
+      data: await presentWorkerPublic(worker, req.user)
     });
   } catch (error) {
     next(error);
@@ -180,11 +233,11 @@ export const updateWorker = async (req, res, next) => {
         new: true,
         runValidators: true
       }
-    ).select('-password');
+    );
 
     res.status(200).json({
       success: true,
-      data: worker
+      data: presentWorkerOwner(worker)
     });
   } catch (error) {
     next(error);
@@ -207,37 +260,179 @@ export const deleteWorker = async (req, res, next) => {
   }
 };
 
-// @desc    Add/Update certificate
+const certificateMagicOk = (filePath) => {
+  const fd = fs.openSync(filePath, 'r');
+  const buf = Buffer.alloc(8);
+  fs.readSync(fd, buf, 0, 8, 0);
+  fs.closeSync(fd);
+  return buf.subarray(0, 4).equals(Buffer.from('%PDF'))
+    || (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47)
+    || (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff);
+};
+
+const removeCertificateFile = (cert) => {
+  const candidates = [];
+  if (cert?.fileName) candidates.push(path.join(certificateUploadDir, path.basename(cert.fileName)));
+  if (cert?.fileUrl?.startsWith('/uploads/')) candidates.push(path.join(uploadDir, path.basename(cert.fileUrl)));
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  }
+};
+
+const validateCertificateUpload = (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ success: false, message: 'Certificate document file is required' });
+    return false;
+  }
+  if (!certificateMagicOk(req.file.path)) {
+    fs.unlinkSync(req.file.path);
+    res.status(400).json({ success: false, message: 'Certificate file content does not match a valid JPEG, PNG or PDF document' });
+    return false;
+  }
+  return true;
+};
+
+const validateCertificateId = (value) => {
+  const clean = sanitizeInput(String(value || '').trim(), 100);
+  return clean.length >= 3 && clean.length <= 100 ? clean : null;
+};
+
+const notifyAdminsOfCertificate = async (worker, certificate, resubmitted = false) => {
+  try {
+    const admins = await User.find({ role: 'admin', isActive: true });
+    await Promise.all(admins.map((admin) => Notification.create({
+      recipient: admin._id,
+      type: 'certificate',
+      title: resubmitted ? 'Certificate Resubmitted' : 'Certificate Submitted',
+      message: `${worker.name} ${resubmitted ? 'resubmitted' : 'submitted'} "${certificate.title}" for verification.`,
+      link: '/dashboard/admin/certificates',
+      data: { workerId: worker._id, certificateId: certificate._id }
+    })));
+  } catch (_e) {}
+};
+
+// @desc    Add certificate
 // @route   POST /api/workers/certificate
 // @access  Private/Worker
 export const updateCertificate = async (req, res, next) => {
   try {
-    const { title, issuer, issueDate, expiryDate, certificateId } = req.body;
+    const { title, issuer, issueDate, expiryDate } = req.body;
+    const certId = validateCertificateId(req.body.certificateId);
 
-    const certificate = {
-      title,
-      issuer,
-      issueDate,
-      expiryDate,
-      certificateId,
-      fileUrl: req.file ? `/uploads/${req.file.filename}` : undefined,
-      isVerified: false
-    };
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: 'Certificate title is required' });
+    }
+    if (!issuer || !String(issuer).trim()) {
+      return res.status(400).json({ success: false, message: 'Issuing organization is required' });
+    }
+    if (!certId) {
+      return res.status(400).json({ success: false, message: 'A certificate ID between 3 and 100 characters is required' });
+    }
+    if (!validateCertificateUpload(req, res)) return undefined;
 
     const worker = await Worker.findById(req.user._id);
-    if (!worker) {
-      return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    if (!worker) return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    if (!Array.isArray(worker.certificates)) worker.certificates = [];
+    if (worker.certificates.length >= 20) {
+      fs.unlinkSync(req.file.path);
+      return res.status(400).json({ success: false, message: 'You can submit up to 20 certificates' });
     }
-    if (!Array.isArray(worker.certificates)) {
-      worker.certificates = [];
+    if (worker.certificates.some((cert) => String(cert.certificateId || '').toLowerCase() === certId.toLowerCase())) {
+      fs.unlinkSync(req.file.path);
+      return res.status(409).json({ success: false, message: 'You have already submitted this certificate ID' });
     }
+
+    const certificate = {
+      title: sanitizeInput(title, 150),
+      issuer: sanitizeInput(issuer, 150),
+      certificateId: certId,
+      issueDate: issueDate || undefined,
+      expiryDate: expiryDate || undefined,
+      fileName: req.file.filename,
+      originalName: req.file.originalname,
+      status: 'pending',
+      isVerified: false,
+      submittedAt: new Date().toISOString(),
+      history: [{ action: 'submitted', by: req.user._id, at: new Date().toISOString() }]
+    };
     worker.certificates.push(certificate);
+    await recomputeWorkerVerification(worker);
     await worker.save();
+    const saved = worker.certificates[worker.certificates.length - 1];
+    notifyAdminsOfCertificate(worker, saved);
 
     res.status(200).json({
       success: true,
-      data: worker
+      data: presentWorkerOwner(worker),
+      certificate: presentCertificate(saved, worker._id)
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Resubmit or update own certificate
+// @route   PUT /api/workers/certificate/:certId
+// @access  Private/Worker
+export const resubmitCertificate = async (req, res, next) => {
+  try {
+    const worker = await Worker.findById(req.user._id);
+    if (!worker) return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    const certificate = worker.certificates?.id(req.params.certId);
+    if (!certificate) return res.status(404).json({ success: false, message: 'Certificate not found' });
+    if (!['pending', 'rejected'].includes(certificate.status || 'pending')) {
+      return res.status(409).json({ success: false, message: 'Only pending or rejected certificates can be updated' });
+    }
+
+    const certId = validateCertificateId(req.body.certificateId || certificate.certificateId);
+    if (!certId) return res.status(400).json({ success: false, message: 'A certificate ID between 3 and 100 characters is required' });
+    if ((worker.certificates || []).some((cert) => String(cert._id) !== String(certificate._id) && String(cert.certificateId || '').toLowerCase() === certId.toLowerCase())) {
+      return res.status(409).json({ success: false, message: 'You have already submitted this certificate ID' });
+    }
+    if (req.file && !validateCertificateUpload(req, res)) return undefined;
+
+    if (req.file) {
+      removeCertificateFile(certificate);
+      certificate.fileName = req.file.filename;
+      certificate.originalName = req.file.originalname;
+      delete certificate.fileUrl;
+    }
+    if (req.body.title) certificate.title = sanitizeInput(req.body.title, 150);
+    if (req.body.issuer) certificate.issuer = sanitizeInput(req.body.issuer, 150);
+    if (req.body.issueDate !== undefined) certificate.issueDate = req.body.issueDate || undefined;
+    if (req.body.expiryDate !== undefined) certificate.expiryDate = req.body.expiryDate || undefined;
+    certificate.certificateId = certId;
+    certificate.status = 'pending';
+    certificate.isVerified = false;
+    delete certificate.reason;
+    delete certificate.verifiedBy;
+    delete certificate.verifiedAt;
+    certificate.submittedAt = new Date().toISOString();
+    certificate.history = [...(certificate.history || []), { action: 'resubmitted', by: req.user._id, at: new Date().toISOString() }].slice(-30);
+    await recomputeWorkerVerification(worker);
+    await worker.save();
+    notifyAdminsOfCertificate(worker, certificate, true);
+
+    res.status(200).json({ success: true, data: presentWorkerOwner(worker), certificate: presentCertificate(certificate, worker._id) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete own certificate
+// @route   DELETE /api/workers/certificate/:certId
+// @access  Private/Worker
+export const deleteCertificate = async (req, res, next) => {
+  try {
+    const worker = await Worker.findById(req.user._id);
+    if (!worker) return res.status(404).json({ success: false, message: 'Worker profile not found' });
+    const certificate = worker.certificates?.id(req.params.certId);
+    if (!certificate) return res.status(404).json({ success: false, message: 'Certificate not found' });
+    removeCertificateFile(certificate);
+    worker.certificates.pull(certificate._id);
+    await recomputeWorkerVerification(worker);
+    await worker.save();
+    res.status(200).json({ success: true, data: presentWorkerOwner(worker), message: 'Certificate deleted' });
   } catch (error) {
     next(error);
   }
@@ -248,12 +443,18 @@ export const updateCertificate = async (req, res, next) => {
 // @access  Private/Worker
 export const addPortfolio = async (req, res, next) => {
   try {
-    const { title, description, projectDate } = req.body;
+    const { title, description, projectDate, category, client } = req.body;
+
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: 'Project title is required' });
+    }
 
     const portfolioItem = {
-      title,
-      description,
-      projectDate,
+      title: sanitizeInput(title, 150),
+      description: sanitizeInput(description, 2000),
+      projectDate: projectDate || new Date().toISOString(),
+      category: sanitizeInput(category, 100) || 'Residential',
+      client: sanitizeInput(client, 150) || 'Private Client',
       imageUrl: req.file ? `/uploads/${req.file.filename}` : undefined
     };
 
@@ -269,7 +470,7 @@ export const addPortfolio = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: worker
+      data: presentWorkerOwner(worker)
     });
   } catch (error) {
     next(error);
@@ -289,13 +490,13 @@ export const deletePortfolio = async (req, res, next) => {
       worker.portfolio = [];
     }
     worker.portfolio = worker.portfolio.filter(
-      item => item && item._id && item._id.toString() !== req.params.portfolioId
+      item => item && String(item._id || item.id) !== String(req.params.portfolioId)
     );
     await worker.save();
 
     res.status(200).json({
       success: true,
-      data: worker
+      data: presentWorkerOwner(worker)
     });
   } catch (error) {
     next(error);

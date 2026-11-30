@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   getReviews,
+  getReviewEligibility,
   createReview,
   updateReview,
   deleteReview,
@@ -19,6 +20,7 @@ router.get('/', optionalAuth, (req, res, next) => {
   req.params.userId = targetId;
   return getReviews(req, res, next);
 });
+router.get('/eligibility/:userId', protect, validateObjectId('userId'), getReviewEligibility);
 router.get('/:userId', validateObjectId('userId'), getReviews);
 router.post('/', protect, createReview);
 router.put('/:id', protect, validateObjectId(), updateReview);

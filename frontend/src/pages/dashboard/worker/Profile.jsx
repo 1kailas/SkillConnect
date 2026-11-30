@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { FiUser, FiMapPin, FiBriefcase, FiPhone, FiMail, FiEdit2, FiSave, FiX } from 'react-icons/fi';
+import { FiUser, FiMapPin, FiBriefcase, FiPhone, FiMail, FiEdit2, FiSave, FiX, FiPlus, FiZap, FiBarChart2, FiDollarSign } from 'react-icons/fi';
 import useAuthStore from '../../../store/authStore';
 import toast from 'react-hot-toast';
 import AISkillRecommender from '../../../components/AISkillRecommender';
@@ -7,28 +7,32 @@ import AISkillGapAnalyzer from '../../../components/AISkillGapAnalyzer';
 import AISalaryEstimator from '../../../components/AISalaryEstimator';
 import AIEnhanceButton from '../../../components/AIEnhanceButton';
 import SkillsManager from '../../../components/SkillsManager';
+import LocationPicker from '../../../components/LocationPicker';
+import { geoJsonToLatLng, resolveKeralaPoint } from '../../../utils/location';
 
 const Profile = () => {
   const { user, updateProfile } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [recommendedSkills, setRecommendedSkills] = useState([]);
+  const [locationPoint, setLocationPoint] = useState(null);
 
-  // Use mock data if user is missing
+  // Default worker profile values
   const profileUser = useMemo(() => user || {
-    _id: 'mock-user-id',
-    name: 'John Doe',
-    email: 'john.doe@example.com',
-    phone: '+91 98765 43210',
+    _id: '',
+    name: 'Skilled Worker',
+    email: '',
+    phone: '',
     profession: 'Electrician',
-    location: 'Mumbai, Maharashtra',
-    experience: '5 years',
-    hourlyRate: '500',
-    bio: 'Experienced electrician specializing in residential and commercial electrical work.',
+    location: 'Kottayam, Kerala',
+    experience: '5',
+    hourlyRate: '550',
+    bio: 'Licensed professional skilled in residential & commercial installations across Kerala.',
     skills: [
-      { name: 'Wiring', level: 'advanced', proofType: 'certificate', yearsOfExperience: 5, proof: { certificateTitle: 'Advanced Electrical Wiring', certificateIssuer: 'National Institute' } },
-      { name: 'Circuit Installation', level: 'intermediate', proofType: 'project', yearsOfExperience: 3, proof: { projectTitle: 'Smart Home Setup', projectDescription: 'Installed complete circuit system for modern home' } },
-      { name: 'Troubleshooting', level: 'advanced', proofType: 'none', yearsOfExperience: 5, proof: {} },
-      { name: 'Maintenance', level: 'beginner', proofType: 'none', yearsOfExperience: 1, proof: {} }
+      { name: 'House Wiring', level: 'advanced', proofType: 'certificate', yearsOfExperience: 5, proof: { certificateTitle: 'Kerala Electrical Wireman Permit', certificateIssuer: 'Kerala Electrical Inspectorate' } },
+      { name: 'Solar Inverter Setup', level: 'intermediate', proofType: 'certificate', yearsOfExperience: 3, proof: { certificateTitle: 'ANERT Solar Certification', certificateIssuer: 'ANERT Kerala' } },
+      { name: 'Industrial Panel Board', level: 'advanced', proofType: 'project', yearsOfExperience: 4, proof: {} },
+      { name: 'Smart Home Automation', level: 'intermediate', proofType: 'none', yearsOfExperience: 2, proof: {} }
     ],
     role: 'worker'
   }, [user]);
@@ -45,17 +49,11 @@ const Profile = () => {
     skills: [],
   });
 
-  // Populate form data when profileUser changes
-  useEffect(() => {
-    console.log('Profile User Data:', profileUser);
-    
-    // Handle skills - ensure it's an array with the new structure
+  const resetFormFromUser = () => {
     let skills = [];
     if (Array.isArray(profileUser?.skills)) {
-      // Check if it's the new structure (array of objects) or old (array of strings)
       skills = profileUser.skills.map(skill => {
         if (typeof skill === 'string') {
-          // Convert old format to new format
           return {
             name: skill,
             level: 'beginner',
@@ -64,17 +62,18 @@ const Profile = () => {
             proof: {}
           };
         }
-        // Already in new format
         return skill;
       });
     }
 
-    // Handle location - convert object to string if needed
-    const location = typeof profileUser?.location === 'string' 
-      ? profileUser.location 
+    const location = typeof profileUser?.location === 'string'
+      ? profileUser.location
       : profileUser?.location?.address || profileUser?.location?.city || '';
 
-    const formValues = {
+    const existingPoint = geoJsonToLatLng(profileUser?.location);
+    setLocationPoint(existingPoint ? { ...existingPoint, address: profileUser?.location?.address || '', city: profileUser?.location?.city || '' } : null);
+
+    setFormData({
       name: profileUser?.name || '',
       email: profileUser?.email || '',
       phone: profileUser?.phone || '',
@@ -84,35 +83,55 @@ const Profile = () => {
       hourlyRate: profileUser?.hourlyRate?.toString() || '',
       bio: profileUser?.bio || '',
       skills,
-    };
-    
-    console.log('Setting form data:', formValues);
-    setFormData(formValues);
+    });
+  };
+
+  // Populate form data when profileUser changes
+  useEffect(() => {
+    resetFormFromUser();
   }, [profileUser]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      // Skills are already in the correct array format
-      const updatedData = { ...formData };
-      
-      if (user) {
-        console.log('Submitting profile update:', updatedData);
-        const updated = await updateProfile(updatedData);
-        console.log('Profile updated successfully:', updated);
-        setIsEditing(false);
-      } else {
-        // Mock update for development
-        console.log('Mock update:', updatedData);
-        toast.success('Profile updated (mock mode)');
-        setIsEditing(false);
-      }
-    } catch (error) {
-      console.error('Profile update error:', error);
-      toast.error(error.message || 'Failed to update profile');
+      const point = resolveKeralaPoint({ pickedPoint: locationPoint, city: formData.location.split(',')[0]?.trim() });
+      const updatedData = {
+        ...formData,
+        location: {
+          type: 'Point',
+          coordinates: [point.lng, point.lat],
+          address: locationPoint?.address || formData.location,
+          city: locationPoint?.city || formData.location.split(',')[0]?.trim() || 'Kerala',
+          state: 'Kerala',
+        },
+        experience: Number(formData.experience) || 0,
+        hourlyRate: Number(formData.hourlyRate) || 0,
+      };
+      await updateProfile(updatedData);
+      setIsEditing(false);
+    } catch (_error) {
+      // Error toast is already displayed by authStore
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAddRecommendedSkill = async (skillName) => {
+    const exists = formData.skills.some(s => (typeof s === 'string' ? s : s.name).toLowerCase() === skillName.toLowerCase());
+    if (exists) {
+      toast('Skill is already on your profile');
+      return;
+    }
+    const nextSkills = [
+      ...formData.skills,
+      { name: skillName, level: 'beginner', proofType: 'none', yearsOfExperience: 0, proof: {} }
+    ];
+    try {
+      await updateProfile({ skills: nextSkills });
+      setRecommendedSkills(prev => prev.filter(s => s !== skillName));
+    } catch (_error) {
+      // Handled by authStore
     }
   };
 
@@ -133,8 +152,12 @@ const Profile = () => {
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="card lg:col-span-1">
           <div className="text-center">
-            <div className="w-32 h-32 bg-gradient-to-br from-primary-500 to-primary-700 rounded-full flex items-center justify-center text-white text-5xl font-bold mx-auto mb-4">
-              {profileUser?.name?.charAt(0) || 'W'}
+            <div className="w-32 h-32 bg-gradient-to-br from-primary-500 to-primary-700 rounded-full flex items-center justify-center text-white text-5xl font-bold mx-auto mb-4 overflow-hidden">
+              {profileUser?.avatar ? (
+                <img src={profileUser.avatar} alt={profileUser?.name} className="w-full h-full object-cover" />
+              ) : (
+                profileUser?.name?.charAt(0) || 'W'
+              )}
             </div>
             <h2 className="text-xl font-heading font-bold text-slate-900">{profileUser?.name}</h2>
             <p className="text-slate-600">{profileUser?.profession || 'Worker'}</p>
@@ -147,15 +170,21 @@ const Profile = () => {
             <div className="mt-6 pt-6 border-t space-y-3">
               <div className="flex justify-between text-sm">
                 <span className="text-slate-600">Member Since</span>
-                <span className="font-medium">Jan 2024</span>
+                <span className="font-medium">
+                  {profileUser?.createdAt
+                    ? new Date(profileUser.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+                    : '—'}
+                </span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-slate-600">Profile Views</span>
-                <span className="font-medium">234</span>
+                <span className="text-slate-600">Completed Jobs</span>
+                <span className="font-medium">{profileUser?.completedJobs || 0}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-slate-600">Response Rate</span>
-                <span className="font-medium text-emerald-600">95%</span>
+                <span className="text-slate-600">Verification</span>
+                <span className={`font-medium ${profileUser?.isVerified ? 'text-emerald-600' : 'text-amber-600'}`}>
+                  {profileUser?.isVerified ? 'Verified Pro' : 'Pending Verification'}
+                </span>
               </div>
             </div>
           </div>
@@ -167,7 +196,14 @@ const Profile = () => {
               <h3 className="text-xl font-heading font-bold text-slate-900">Personal Information</h3>
               {isEditing && (
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setIsEditing(false)} className="btn btn-outline text-sm">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetFormFromUser();
+                      setIsEditing(false);
+                    }}
+                    className="btn btn-outline text-sm"
+                  >
                     <FiX /> Cancel
                   </button>
                   <button type="submit" disabled={loading} className="btn btn-primary text-sm">
@@ -220,14 +256,22 @@ const Profile = () => {
                 </div>
               </div>
               <div>
-                <label className="label">Experience</label>
-                <input type="text" value={formData.experience} onChange={(e) => setFormData({...formData, experience: e.target.value})} disabled={!isEditing} className="input" placeholder="e.g., 5 years" />
+                <label className="label">Experience (Years)</label>
+                <input type="number" min="0" max="60" value={formData.experience} onChange={(e) => setFormData({...formData, experience: e.target.value})} disabled={!isEditing} className="input" placeholder="e.g., 5" />
               </div>
             </div>
 
+            {isEditing && (
+              <LocationPicker
+                label="Exact base location"
+                initialLocation={locationPoint}
+                onLocationSelect={(point) => setLocationPoint(point)}
+              />
+            )}
+
             <div>
-              <label className="label">Hourly Rate</label>
-              <input type="text" value={formData.hourlyRate} onChange={(e) => setFormData({...formData, hourlyRate: e.target.value})} disabled={!isEditing} className="input" placeholder="e.g., ₹500/hour" />
+              <label className="label">Hourly Rate (₹)</label>
+              <input type="number" min="0" value={formData.hourlyRate} onChange={(e) => setFormData({...formData, hourlyRate: e.target.value})} disabled={!isEditing} className="input" placeholder="e.g., 500" />
             </div>
 
             <div>
@@ -259,12 +303,15 @@ const Profile = () => {
       {/* AI Career Development Section */}
       {!isEditing && (
         <>
-          {/* AI Skill Recommendations */}
-          <div className="card bg-gradient-to-br from-primary-50 to-violet-50 border border-primary-200">
+          {/* Related Trade Skills */}
+          <div className="card">
             <div className="mb-4">
-              <h2 className="text-xl font-heading font-bold text-slate-900 mb-2">💡 AI Skill Recommendations</h2>
-              <p className="text-slate-600 text-sm">
-                Discover trending skills that can boost your career based on your current expertise
+              <h2 className="text-lg font-heading font-bold text-stone-900 mb-1 flex items-center gap-2">
+                <FiZap className="w-4 h-4 text-primary-700" aria-hidden="true" />
+                <span>Related Skills for Your Trade</span>
+              </h2>
+              <p className="text-stone-600 text-sm">
+                See related skills clients look for alongside {profileUser?.profession || 'your trade'}.
               </p>
             </div>
             <AISkillRecommender
@@ -274,18 +321,40 @@ const Profile = () => {
                 : []
               }
               onSkillsRecommended={(skills) => {
-                toast.success(`AI suggests learning: ${skills.slice(0, 3).join(', ')}`);
+                setRecommendedSkills(skills);
               }}
             />
+            {recommendedSkills.length > 0 && (
+              <div className="mt-4 pt-4 border-t border-primary-200/60">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Click to add to your profile:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {recommendedSkills.map((skill) => (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() => handleAddRecommendedSkill(skill)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-primary-700 hover:text-white text-primary-800 border border-primary-200 rounded-full text-xs font-semibold transition-colors shadow-2xs"
+                    >
+                      <FiPlus className="w-3.5 h-3.5" aria-hidden="true" /> {skill}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* AI Skill Gap Analysis */}
-          <div className="card bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-heading font-bold text-slate-900">📊 Career Development Path</h2>
+          {/* Career Progression Comparison */}
+          <div className="card">
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-lg font-heading font-bold text-stone-900 flex items-center gap-2">
+                <FiBarChart2 className="w-4 h-4 text-primary-700" aria-hidden="true" />
+                <span>Senior Trade Progression</span>
+              </h2>
             </div>
-            <p className="text-slate-600 mb-4 text-sm">
-              Analyze gaps between your current skills and your career goals
+            <p className="text-stone-600 mb-4 text-sm">
+              Compare your current skill list against higher-paying senior roles.
             </p>
             <AISkillGapAnalyzer
               currentSkills={Array.isArray(profileUser?.skills) 
@@ -296,12 +365,15 @@ const Profile = () => {
             />
           </div>
 
-          {/* AI Salary Estimator */}
-          <div className="card bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200">
+          {/* Local Wage Benchmark */}
+          <div className="card">
             <div className="mb-4">
-              <h2 className="text-xl font-heading font-bold text-slate-900 mb-2">💰 Market Value Analysis</h2>
-              <p className="text-slate-600 text-sm">
-                Get AI-powered salary estimates based on your skills, experience, and location
+              <h2 className="text-lg font-heading font-bold text-stone-900 mb-1 flex items-center gap-2">
+                <FiDollarSign className="w-4 h-4 text-primary-700" aria-hidden="true" />
+                <span>Local Wage Benchmark</span>
+              </h2>
+              <p className="text-stone-600 text-sm">
+                Check typical hourly and monthly rates in Kerala based on your skills, experience, and city.
               </p>
             </div>
             <AISalaryEstimator

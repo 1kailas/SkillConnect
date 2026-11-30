@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { FiSearch, FiMapPin, FiDollarSign, FiBriefcase, FiFilter, FiClock, FiUsers, FiChevronDown } from 'react-icons/fi';
-import { motion, AnimatePresence } from 'framer-motion';
+import { FiSearch, FiMapPin, FiDollarSign, FiBriefcase, FiClock, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
-import LoadingSpinner from '../components/LoadingSpinner';
+import { Skeleton } from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
 
 const JobListings = () => {
@@ -12,17 +11,16 @@ const JobListings = () => {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filters, setFilters] = useState({ 
-    search: searchParams.get('search') || '', 
-    category: searchParams.get('category') || searchParams.get('profession') || '', 
-    location: searchParams.get('location') || searchParams.get('city') || searchParams.get('district') || '', 
+  const [filters, setFilters] = useState({
+    search: searchParams.get('search') || '',
+    category: searchParams.get('category') || searchParams.get('profession') || '',
+    location: searchParams.get('location') || searchParams.get('city') || searchParams.get('district') || '',
     type: searchParams.get('type') || '',
     sortBy: '-createdAt'
   });
-  const [showFilters, setShowFilters] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
 
-  const categories = ['All', 'Electrician', 'Plumber', 'Carpenter', 'Mason', 'Painter', 'Welder', 'Mechanic', 'AC Technician', 'Other'];
+  const categories = ['All', 'Electrical', 'Plumbing', 'Carpentry', 'Masonry', 'Painting', 'Welding', 'Construction', 'Landscaping', 'Cleaning', 'Other'];
   const locations = ['All', 'Kochi', 'Thiruvananthapuram', 'Kozhikode', 'Kottayam', 'Alappuzha', 'Kollam', 'Thrissur'];
   const jobTypes = ['All', 'Full Time', 'Part Time', 'Contract', 'Temporary'];
   const sortOptions = [
@@ -38,19 +36,20 @@ const JobListings = () => {
     const typ = searchParams.get('type');
     if (cat || loc || srch || typ) {
       const updated = {
-        search: srch !== null ? srch : filters.search,
-        category: cat !== null ? cat : filters.category,
-        location: loc !== null ? loc : filters.location,
-        type: typ !== null ? typ : filters.type,
+        search: srch ?? '',
+        category: cat ?? '',
+        location: loc ?? '',
+        type: typ ?? '',
         sortBy: filters.sortBy
       };
       setFilters(updated);
+      setPagination(prev => ({ ...prev, page: 1 }));
       fetchJobs(updated, 1);
     }
   }, [searchParams]);
 
   useEffect(() => {
-    fetchJobs();
+    fetchJobs(filters, pagination.page);
   }, [filters.sortBy, pagination.page]);
 
   const fetchJobs = async (customFilters = null, customPage = null) => {
@@ -59,7 +58,7 @@ const JobListings = () => {
       setError(null);
       const activeFilters = customFilters || filters;
       const activePage = customPage || pagination.page;
-      
+
       const params = {
         page: activePage,
         limit: 10,
@@ -94,13 +93,14 @@ const JobListings = () => {
     fetchJobs(null, 1);
   };
 
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value }));
-  };
-
-  const applyFilters = () => {
-    setPagination(prev => ({ ...prev, page: 1 }));
-    fetchJobs(null, 1);
+  const applyImmediate = (key, value) => {
+    const cleanVal = value === 'All' ? '' : value;
+    const next = { ...filters, [key]: cleanVal };
+    setFilters(next);
+    if (key !== 'sortBy') {
+      setPagination(prev => ({ ...prev, page: 1 }));
+      fetchJobs(next, 1);
+    }
   };
 
   const clearFilters = () => {
@@ -114,13 +114,8 @@ const JobListings = () => {
     if (typeof salary === 'object') {
       const { min, max, amount, type } = salary;
       const salaryType = type ? `/${type}` : '';
-      
-      if (min && max && min !== max) {
-        return `₹${min.toLocaleString()} - ₹${max.toLocaleString()}${salaryType}`;
-      }
-      if (min || amount) {
-        return `₹${(min || amount).toLocaleString()}${salaryType}`;
-      }
+      if (min && max && min !== max) return `₹${min.toLocaleString()} – ₹${max.toLocaleString()}${salaryType}`;
+      if (min || amount) return `₹${(min || amount).toLocaleString()}${salaryType}`;
       return 'Negotiable';
     }
     return `₹${salary.toLocaleString()}`;
@@ -128,9 +123,7 @@ const JobListings = () => {
 
   const getTimeAgo = (dateString) => {
     if (!dateString) return 'Recently';
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.floor((new Date() - new Date(dateString)) / (1000 * 60 * 60 * 24));
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Yesterday';
     if (diffDays < 7) return `${diffDays} days ago`;
@@ -138,122 +131,103 @@ const JobListings = () => {
     return `${Math.floor(diffDays / 30)} months ago`;
   };
 
-  return (
-    <div className="py-12 bg-slate-50 min-h-screen">
-      <div className="container-custom">
-        {/* Header */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }} 
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-3xl md:text-4xl font-heading font-bold text-slate-900 mb-2">
-            Find Your Next Opportunity
-          </h1>
-          <p className="text-lg text-slate-600">
-            Browse {pagination.total || 'available'} job opportunities across Kerala
-          </p>
-        </motion.div>
+  const hasActiveFilters = Boolean(filters.search || filters.category || filters.location || filters.type);
 
-        {/* Search and Filter Bar */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }} 
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="card mb-8"
-        >
-          <form onSubmit={handleSearch}>
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 relative">
-                <FiSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" />
-                <input 
-                  type="text" 
-                  placeholder="Search by job title, company, or skills..." 
-                  value={filters.search} 
-                  onChange={(e) => handleFilterChange('search', e.target.value)} 
-                  className="input pl-12 w-full"
-                  aria-label="Search jobs"
+  return (
+    <div className="py-8 sm:py-10 min-h-screen">
+      <div className="container-custom">
+        <div className="mb-6">
+          <h1 className="text-2xl sm:text-3xl font-heading font-bold text-stone-900 mb-1">
+            Open Jobs Across Kerala
+          </h1>
+          <p className="text-stone-600 text-sm sm:text-base">
+            Direct openings from homeowners, facility managers, and contractors. Apply with your worker profile.
+          </p>
+        </div>
+
+        {/* Straightforward Visible Filter Bar */}
+        <div className="card mb-6 space-y-4">
+          <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-5">
+              <label htmlFor="jobs-search-input" className="label text-xs">Search jobs or skills</label>
+              <div className="relative">
+                <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+                <input
+                  id="jobs-search-input"
+                  type="text"
+                  placeholder="Title, trade, or location..."
+                  value={filters.search}
+                  onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
+                  className="input pl-10"
                 />
               </div>
-              <button 
-                type="button"
-                onClick={() => setShowFilters(!showFilters)} 
-                className="btn btn-outline md:w-auto"
-                aria-expanded={showFilters}
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="jobs-filter-category" className="label text-xs">Category</label>
+              <select
+                id="jobs-filter-category"
+                value={filters.category || 'All'}
+                onChange={(e) => applyImmediate('category', e.target.value)}
+                className="input"
               >
-                <FiFilter /> Filters
-                <FiChevronDown className={`transition-transform ${showFilters ? 'rotate-180' : ''}`} />
-              </button>
-              <button type="submit" className="btn btn-primary md:w-auto">
-                <FiSearch /> Search
+                {categories.map(cat => <option key={cat} value={cat}>{cat === 'All' ? 'All Categories' : cat}</option>)}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="jobs-filter-location" className="label text-xs">City</label>
+              <select
+                id="jobs-filter-location"
+                value={filters.location || 'All'}
+                onChange={(e) => applyImmediate('location', e.target.value)}
+                className="input"
+              >
+                {locations.map(loc => <option key={loc} value={loc}>{loc === 'All' ? 'All Cities' : loc}</option>)}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="jobs-filter-type" className="label text-xs">Job Type</label>
+              <select
+                id="jobs-filter-type"
+                value={filters.type || 'All'}
+                onChange={(e) => applyImmediate('type', e.target.value)}
+                className="input"
+              >
+                {jobTypes.map(type => <option key={type} value={type}>{type === 'All' ? 'All Types' : type}</option>)}
+              </select>
+            </div>
+
+            <div className="md:col-span-1">
+              <button type="submit" className="btn btn-primary w-full">
+                Find
               </button>
             </div>
           </form>
 
-          <AnimatePresence>
-            {showFilters && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0 }} 
-                animate={{ opacity: 1, height: 'auto' }} 
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="mt-6 grid grid-cols-1 md:grid-cols-4 gap-4 pt-6 border-t">
-                  <div>
-                    <label className="label">Category</label>
-                    <select 
-                      value={filters.category} 
-                      onChange={(e) => handleFilterChange('category', e.target.value)} 
-                      className="input"
-                    >
-                      {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label">Location</label>
-                    <select 
-                      value={filters.location} 
-                      onChange={(e) => handleFilterChange('location', e.target.value)} 
-                      className="input"
-                    >
-                      {locations.map(loc => <option key={loc} value={loc}>{loc}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label">Job Type</label>
-                    <select 
-                      value={filters.type} 
-                      onChange={(e) => handleFilterChange('type', e.target.value)} 
-                      className="input"
-                    >
-                      {jobTypes.map(type => <option key={type} value={type}>{type}</option>)}
-                    </select>
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <button type="button" onClick={applyFilters} className="btn btn-primary flex-1">
-                      Apply
-                    </button>
-                    <button type="button" onClick={clearFilters} className="btn btn-ghost">
-                      Clear
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+          {hasActiveFilters && (
+            <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs">
+              <span className="text-stone-500">Filters active</span>
+              <button type="button" onClick={clearFilters} className="font-semibold text-primary-800 hover:underline">
+                Clear all filters
+              </button>
+            </div>
+          )}
+        </div>
 
-        {/* Results Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <p className="text-slate-600 font-medium">
-            {loading ? 'Loading...' : `${pagination.total} jobs found`}
+        {/* Results Count + Sort */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <p className="text-stone-700 text-sm font-medium tabular-nums">
+            {loading ? 'Loading openings...' : `${pagination.total} job${pagination.total === 1 ? '' : 's'} found`}
           </p>
           <div className="flex items-center gap-2">
-            <label className="text-sm text-slate-600">Sort by:</label>
-            <select 
+            <label htmlFor="jobs-sort-select" className="text-xs text-stone-600 font-medium">Sort:</label>
+            <select
+              id="jobs-sort-select"
               value={filters.sortBy}
-              onChange={(e) => handleFilterChange('sortBy', e.target.value)}
-              className="input w-auto py-2"
+              onChange={(e) => applyImmediate('sortBy', e.target.value)}
+              className="input w-auto py-1.5 min-h-[36px] text-xs font-medium"
             >
               {sortOptions.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -262,107 +236,113 @@ const JobListings = () => {
           </div>
         </div>
 
-        {/* Content */}
+        {/* Listings */}
         {loading ? (
-          <div className="py-12">
-            <LoadingSpinner text="Loading jobs..." />
+          <div className="space-y-3">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="card p-5 space-y-3">
+                <div className="flex gap-2">
+                  <Skeleton variant="button" className="h-5 w-20" />
+                  <Skeleton variant="button" className="h-5 w-24" />
+                </div>
+                <Skeleton variant="title" className="h-5 w-2/3" />
+                <Skeleton variant="text" className="w-full" />
+              </div>
+            ))}
           </div>
         ) : error ? (
           <div className="card text-center py-12">
-            <p className="text-red-600 mb-4">{error}</p>
-            <button onClick={fetchJobs} className="btn btn-primary">Try Again</button>
+            <p className="text-rose-700 mb-4">{error}</p>
+            <button type="button" onClick={() => fetchJobs()} className="btn btn-primary btn-sm">Try Again</button>
           </div>
         ) : jobs.length === 0 ? (
           <EmptyState
             icon={FiBriefcase}
-            title="No jobs found"
-            description="Try adjusting your filters or search query to find more opportunities."
-            action={<button onClick={clearFilters} className="btn btn-primary">Clear Filters</button>}
+            title="No matching jobs found"
+            description="Try adjusting your category, city, or search text to view more openings."
+            action={clearFilters}
+            actionLabel="Clear Filters"
           />
         ) : (
           <>
-            {/* Job Cards */}
-            <div className="grid gap-4">
+            <div className="space-y-3">
               {jobs.map((job, index) => (
-                <motion.div 
-                  key={job._id || index} 
-                  initial={{ opacity: 0, y: 20 }} 
-                  animate={{ opacity: 1, y: 0 }} 
-                  transition={{ delay: index * 0.05 }}
+                <Link
+                  key={job._id || index}
+                  to={`/jobs/${job._id}`}
+                  className="card hover:border-stone-400 transition-colors block group p-5"
                 >
-                  <Link 
-                    to={`/jobs/${job._id}`} 
-                    className="card hover:shadow-lg hover:border-primary-200 transition-all block group"
-                  >
-                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                      <div className="flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          <span className="badge bg-primary-100 text-primary-700">{job.category}</span>
-                          <span className="badge bg-emerald-100 text-emerald-700">{job.type || 'Full Time'}</span>
-                          {job.status === 'urgent' && (
-                            <span className="badge bg-red-100 text-red-700">Urgent</span>
-                          )}
-                        </div>
-                        <h2 className="text-xl font-heading font-bold text-slate-900 mb-2 group-hover:text-primary-600 transition-colors">
-                          {job.title}
-                        </h2>
-                        <p className="text-slate-600 mb-3 line-clamp-2">{job.description}</p>
-                        <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500">
-                          <span className="flex items-center gap-1">
-                            <FiBriefcase className="w-4 h-4" />
-                            {job.employer?.companyName || job.company || 'Company'}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <FiMapPin className="w-4 h-4" />
-                            {job.location?.city || job.location || 'Kerala'}
-                          </span>
-                          <span className="flex items-center gap-1 font-medium text-emerald-600">
-                            <FiDollarSign className="w-4 h-4" />
-                            {formatSalary(job.salary || job.budget)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <FiClock className="w-4 h-4" />
-                            {getTimeAgo(job.createdAt)}
-                          </span>
-                        </div>
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="badge badge-primary capitalize">{job.category}</span>
+                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-stone-100 text-stone-700 capitalize">
+                          {(job.jobType || job.type || 'full-time').replace(/-/g, ' ')}
+                        </span>
+                        {(job.urgency === 'urgent' || job.status === 'urgent') && (
+                          <span className="badge badge-error">Urgent</span>
+                        )}
                       </div>
-                      <div className="flex lg:flex-col items-center lg:items-end gap-4 lg:gap-3 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l lg:pl-6">
-                        <div className="text-center">
-                          <div className="flex items-center gap-1 text-slate-600">
-                            <FiUsers className="w-4 h-4" />
-                            <span className="text-2xl font-bold text-primary-600">
-                              {job.applicants?.length || 0}
-                            </span>
-                          </div>
-                          <div className="text-xs text-slate-500">Applicants</div>
-                        </div>
-                        <span className="btn btn-primary whitespace-nowrap group-hover:bg-primary-700">
-                          View Details
+
+                      <h2 className="text-lg font-heading font-bold text-stone-900 mb-1.5 group-hover:text-primary-800 transition-colors">
+                        {job.title}
+                      </h2>
+
+                      <p className="text-sm text-stone-600 mb-3 line-clamp-2">{job.description}</p>
+
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-stone-600">
+                        <span className="flex items-center gap-1.5">
+                          <FiBriefcase className="w-3.5 h-3.5 text-stone-400" aria-hidden="true" />
+                          {job.employer?.companyName || job.company || 'Employer'}
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <FiMapPin className="w-3.5 h-3.5 text-stone-400" aria-hidden="true" />
+                          {job.location?.city || job.location || 'Kerala'}
+                        </span>
+                        <span className="flex items-center gap-1 font-semibold text-stone-900 tabular-nums">
+                          <FiDollarSign className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                          {formatSalary(job.salary || job.budget)}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-stone-500">
+                          <FiClock className="w-3.5 h-3.5 text-stone-400" aria-hidden="true" />
+                          {getTimeAgo(job.createdAt)}
                         </span>
                       </div>
                     </div>
-                  </Link>
-                </motion.div>
+
+                    <div className="flex sm:flex-row lg:flex-col items-center lg:items-end justify-between gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 lg:border-l border-stone-200 lg:pl-6 shrink-0 lg:w-44">
+                      <div className="flex items-center gap-1.5 text-stone-700 text-xs tabular-nums">
+                        <FiUsers className="w-4 h-4 text-stone-400" aria-hidden="true" />
+                        <span className="font-bold text-stone-900 text-base">{job.applicants?.length || 0}</span>
+                        <span>applicant{(job.applicants?.length || 0) === 1 ? '' : 's'}</span>
+                      </div>
+                      <span className="btn btn-primary btn-sm whitespace-nowrap">
+                        View details
+                      </span>
+                    </div>
+                  </div>
+                </Link>
               ))}
             </div>
 
-            {/* Pagination */}
             {pagination.pages > 1 && (
-              <div className="flex justify-center gap-2 mt-8">
+              <div className="flex items-center justify-center gap-3 mt-8">
                 <button
+                  type="button"
                   onClick={() => setPagination(prev => ({ ...prev, page: Math.max(1, prev.page - 1) }))}
                   disabled={pagination.page === 1}
-                  className="btn btn-outline disabled:opacity-50"
+                  className="btn btn-outline btn-sm"
                 >
                   Previous
                 </button>
-                <span className="flex items-center px-4 text-slate-600">
+                <span className="text-xs font-medium text-stone-600 tabular-nums">
                   Page {pagination.page} of {pagination.pages}
                 </span>
                 <button
+                  type="button"
                   onClick={() => setPagination(prev => ({ ...prev, page: Math.min(prev.pages, prev.page + 1) }))}
                   disabled={pagination.page === pagination.pages}
-                  className="btn btn-outline disabled:opacity-50"
+                  className="btn btn-outline btn-sm"
                 >
                   Next
                 </button>

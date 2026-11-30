@@ -58,7 +58,7 @@ export const sanitizeQuery = (query) => {
  * @param {string} input - Input text to sanitize
  * @returns {string} - Sanitized text
  */
-export const sanitizeInput = (input) => {
+export const sanitizeInput = (input, maxLength = 1000) => {
   if (!input || typeof input !== 'string') return '';
   
   // Remove HTML tags
@@ -68,7 +68,7 @@ export const sanitizeInput = (input) => {
   sanitized = sanitized.trim();
   
   // Limit length
-  sanitized = sanitized.substring(0, 1000);
+  sanitized = sanitized.substring(0, maxLength);
   
   return sanitized;
 };

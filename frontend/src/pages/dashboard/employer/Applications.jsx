@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { FiUsers, FiStar, FiMapPin, FiCheck, FiX, FiEye, FiCalendar } from 'react-icons/fi';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { getJobApplications, updateApplicationStatus, getJobs } from '../../../services/jobService';
@@ -8,12 +8,19 @@ import LoadingSpinner from '../../../components/LoadingSpinner';
 import useAuthStore from '../../../store/authStore';
 
 const Applications = () => {
+  const { id: routeJobId } = useParams();
   const user = useAuthStore((state) => state.user);
   const [applications, setApplications] = useState([]);
   const [jobs, setJobs] = useState([]);
-  const [selectedJob, setSelectedJob] = useState('all');
+  const [selectedJob, setSelectedJob] = useState(routeJobId || 'all');
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
+
+  useEffect(() => {
+    if (routeJobId) {
+      setSelectedJob(routeJobId);
+    }
+  }, [routeJobId]);
 
   useEffect(() => {
     fetchJobsAndApplications();
@@ -23,8 +30,7 @@ const Applications = () => {
     try {
       setLoading(true);
       // Get all jobs posted by this employer
-      const employerId = user?._id;
-      const jobsResponse = employerId ? await getJobs({ employer: employerId }) : await getJobs();
+      const jobsResponse = user?._id ? await getJobs({ employer: 'me', limit: 100 }) : await getJobs({ limit: 100 });
       setJobs(jobsResponse.data || []);
 
       // Get applications for all jobs
@@ -110,33 +116,52 @@ const Applications = () => {
         <p className="text-slate-600 mt-1">Review and manage worker applications</p>
       </div>
 
-      <div className="grid md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat, index) => (
           <motion.div key={index} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }} className="card">
             <div className={`w-12 h-12 rounded-lg ${stat.bgColor} flex items-center justify-center mb-3`}>
               <FiUsers className={`w-6 h-6 ${stat.color}`} />
             </div>
-            <div className="text-3xl font-bold text-slate-900">{stat.value}</div>
-            <div className="text-sm text-slate-600">{stat.label}</div>
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900">{stat.value}</div>
+            <div className="text-xs sm:text-sm text-slate-600">{stat.label}</div>
           </motion.div>
         ))}
       </div>
 
       <div className="card">
-        <div className="flex gap-2 flex-wrap">
-          {['all', 'pending', 'reviewed', 'shortlisted', 'hired', 'rejected'].map(status => (
-            <button
-              key={status}
-              onClick={() => setFilterStatus(status)}
-              className={`px-4 py-2 rounded-lg font-medium transition capitalize whitespace-nowrap ${
-                filterStatus === status
-                  ? 'bg-primary-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {status}
-            </button>
-          ))}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex gap-2 flex-wrap">
+            {['all', 'pending', 'reviewed', 'shortlisted', 'hired', 'rejected'].map(status => (
+              <button
+                key={status}
+                onClick={() => setFilterStatus(status)}
+                className={`px-3 py-1.5 sm:px-4 sm:py-2 text-sm rounded-lg font-medium transition capitalize whitespace-nowrap ${
+                  filterStatus === status
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+          {jobs.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Filter Job:</span>
+              <select
+                value={selectedJob}
+                onChange={(e) => setSelectedJob(e.target.value)}
+                className="input py-1.5 px-3 text-sm w-full md:w-auto max-w-xs"
+              >
+                <option value="all">All Jobs ({jobs.length})</option>
+                {jobs.map((job) => (
+                  <option key={job._id} value={job._id}>
+                    {job.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
@@ -193,8 +218,16 @@ const Applications = () => {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-slate-700">
                       <FiStar className="w-4 h-4 text-amber-500" />
-                      <span className="font-medium">{app.worker?.rating?.toFixed(1) || 'N/A'}</span>
-                      <span className="text-slate-500">({app.worker?.totalReviews || 0} reviews)</span>
+                      <span className="font-medium">
+                        {typeof app.worker?.rating === 'object' && app.worker.rating !== null
+                          ? Number(app.worker.rating.average || 0).toFixed(1)
+                          : (Number(app.worker?.rating) ? Number(app.worker.rating).toFixed(1) : 'N/A')}
+                      </span>
+                      <span className="text-slate-500">
+                        ({typeof app.worker?.rating === 'object' && app.worker.rating !== null
+                          ? (app.worker.rating.count || 0)
+                          : (app.worker?.totalReviews || 0)} reviews)
+                      </span>
                     </div>
                   </div>
 
@@ -204,7 +237,7 @@ const Applications = () => {
                       <div className="flex flex-wrap gap-2">
                         {app.worker.skills.slice(0, 5).map((skill, idx) => (
                           <span key={idx} className="px-2 py-1 bg-primary-50 text-primary-700 text-xs rounded">
-                            {skill}
+                            {typeof skill === 'object' && skill !== null ? skill.name : skill}
                           </span>
                         ))}
                       </div>
@@ -212,9 +245,11 @@ const Applications = () => {
                   )}
 
                   <div className="flex flex-wrap gap-2">
-                    <Link to={`/worker/${app.worker?._id}`} className="btn btn-outline text-sm">
-                      <FiEye /> View Profile
-                    </Link>
+                    {app.worker?._id && (
+                      <Link to={`/workers/${app.worker._id}`} className="btn btn-outline text-sm">
+                        <FiEye /> View Profile
+                      </Link>
+                    )}
                     {app.status === 'pending' && (
                       <>
                         <button onClick={() => handleShortlist(app._id, app.jobId)} className="btn btn-outline text-sm">
@@ -238,10 +273,13 @@ const Applications = () => {
                         </button>
                       </>
                     )}
-                    {app.status === 'hired' && (
-                      <button className="btn bg-emerald-600 text-white text-sm cursor-not-allowed" disabled>
-                        <FiCheck /> Hired
-                      </button>
+                    {(app.status === 'hired' || app.status === 'accepted') && (
+                      <>
+                        <button className="btn bg-emerald-600 text-white text-sm cursor-not-allowed" disabled>
+                          <FiCheck /> Hired
+                        </button>
+                        <Link to="/dashboard/employer/hired" className="btn btn-outline text-sm">Track / view hiring</Link>
+                      </>
                     )}
                   </div>
                 </div>

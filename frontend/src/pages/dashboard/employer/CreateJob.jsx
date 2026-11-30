@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { FiArrowLeft, FiBriefcase, FiMapPin, FiDollarSign, FiFileText } from 'react-icons/fi';
+import { FiArrowLeft, FiBriefcase, FiMapPin, FiDollarSign } from 'react-icons/fi';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
-import useAuthStore from '../../../store/authStore';
 import AIEnhanceButton from '../../../components/AIEnhanceButton';
+import LocationPicker from '../../../components/LocationPicker';
+import { resolveKeralaPoint } from '../../../utils/location';
 
 const CreateJob = () => {
   const navigate = useNavigate();
-  const { user } = useAuthStore();
   const [loading, setLoading] = useState(false);
+  const [locationPoint, setLocationPoint] = useState(null);
   const [formData, setFormData] = useState({
     title: '',
     category: 'electrical',
@@ -60,6 +61,8 @@ const CreateJob = () => {
       const salaryMin = parseFloat(formData.salaryMin) || 0;
       const salaryMax = parseFloat(formData.salaryMax) || salaryMin;
 
+      const resolvedPoint = resolveKeralaPoint({ pickedPoint: locationPoint, city: formData.city });
+
       const jobData = {
         title: formData.title,
         description: formData.description,
@@ -67,10 +70,10 @@ const CreateJob = () => {
         jobType: formData.jobType,
         location: {
           type: 'Point',
-          coordinates: [76.2673, 9.9312], // Default Kerala coordinates
-          address: formData.location || `${formData.city}, ${formData.state}`,
-          city: formData.city,
-          state: formData.state || 'Kerala',
+          coordinates: [resolvedPoint.lng, resolvedPoint.lat],
+          address: formData.location || locationPoint?.address || `${formData.city}, ${formData.state}`,
+          city: formData.city || locationPoint?.city || '',
+          state: 'Kerala',
           pincode: formData.pincode,
         },
         salary: {
@@ -87,6 +90,7 @@ const CreateJob = () => {
         },
         workersNeeded: parseInt(formData.workersNeeded) || 1,
         urgency: formData.urgency || 'medium',
+        duration: formData.duration.trim() || undefined,
         startDate: formData.startDate || undefined,
       };
 
@@ -170,7 +174,7 @@ const CreateJob = () => {
                       value={formData.city}
                       onChange={handleChange}
                       className="input"
-                      placeholder="e.g., Bangalore"
+                      placeholder="e.g., Kochi"
                       required
                     />
                   </div>
@@ -182,7 +186,7 @@ const CreateJob = () => {
                       value={formData.state}
                       onChange={handleChange}
                       className="input"
-                      placeholder="e.g., Karnataka"
+                      placeholder="e.g., Kerala"
                       required
                     />
                   </div>
@@ -194,7 +198,7 @@ const CreateJob = () => {
                       value={formData.pincode}
                       onChange={handleChange}
                       className="input"
-                      placeholder="e.g., 560001"
+                      placeholder="e.g., 682011"
                     />
                   </div>
                 </div>
@@ -211,7 +215,11 @@ const CreateJob = () => {
                   />
                 </div>
 
-
+                <LocationPicker
+                  label="Exact job site location"
+                  initialLocation={locationPoint}
+                  onLocationSelect={(point) => setLocationPoint(point)}
+                />
 
                 <div>
                   <label className="label">Job Description *</label>
@@ -396,8 +404,8 @@ const CreateJob = () => {
                   <div>
                     <h4 className="text-xl font-bold text-slate-900 mb-2">{formData.title}</h4>
                     <div className="flex flex-wrap gap-2 text-sm text-slate-600">
-                      {formData.category && <span className="badge bg-primary-100 text-primary-700">{formData.category}</span>}
-                      {formData.type && <span className="badge bg-slate-100 text-slate-700">{formData.type}</span>}
+                      {formData.category && <span className="badge bg-primary-100 text-primary-700 capitalize">{formData.category}</span>}
+                      {formData.jobType && <span className="badge bg-slate-100 text-slate-700 capitalize">{formData.jobType.replace(/-/g, ' ')}</span>}
                     </div>
                   </div>
                 )}
