@@ -88,7 +88,7 @@ tar czf - --exclude=node_modules --exclude=dist --exclude=.env --exclude='*.sqli
 ssh ubuntu@<server-ip>
 cd ~/skillconnect
 tmux new -s skillconnect
-FRONTEND_HOST=0.0.0.0 ./start.sh
+./start.sh
 tail -F logs/backend.log logs/frontend.log
 # Detach: Ctrl+B then D
 ```
@@ -105,19 +105,28 @@ Update a running server:
 
 ```bash
 ./stop.sh && git pull   # or re-copy files, then
-FRONTEND_HOST=0.0.0.0 ./start.sh
+./start.sh
 ```
 
 ## 7. HTTPS, Caddy and Cloudflare
 
-Caddy block (`/etc/caddy/Caddyfile`) for the API:
+Caddy block (`/etc/caddy/Caddyfile`) - the app and API on one domain:
 
 ```
-api.<domain> {
+<domain> {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:5000
+	@backend path /api/* /uploads/* /socket.io/* /health
+	handle @backend {
+		reverse_proxy 127.0.0.1:5000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:4173
+	}
 }
 ```
+
+With Cloudflare proxying (orange cloud) also forward the real visitor IP on the backend `reverse_proxy`:
+`header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` (limited to Cloudflare IP ranges with a `remote_ip` matcher).
 
 ```bash
 sudo caddy validate --config /etc/caddy/Caddyfile
@@ -125,18 +134,16 @@ sudo systemctl reload caddy
 sudo journalctl -u caddy -n 50 --no-pager        # certificate / proxy logs
 ```
 
-Firewall (Ubuntu with iptables) and cloud security list - open TCP 80 and 443:
+Firewall (Ubuntu with iptables) and cloud security list - open TCP 80 and 443 only:
 
 ```bash
 sudo iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -m state --state NEW -j ACCEPT
 ```
 
-Also add the same ingress rules in your cloud provider (e.g. Oracle VCN Security List).
+Also add the same ingress rules in your cloud provider (e.g. Oracle VCN Security List). To keep rules after reboot add the line to `/etc/iptables/rules.v4`.
 
-Cloudflare:
-- DNS: `A  api.<domain>  ->  <server-ip>` with the proxy **off** (grey cloud, DNS only)
-- Pages: root directory `frontend`, build command `npm run build`, output directory `dist`
-- Custom domain for the frontend, then set `FRONTEND_URL=https://<domain>` in `backend/.env` and restart
+Cloudflare: DNS `A  <domain>  ->  <server-ip>`. Set `FRONTEND_URL=https://<domain>` in `backend/.env` and restart with `./stop.sh && ./start.sh`.
+Optional: host only the frontend on Cloudflare Pages (root `frontend`, build `npm run build`, output `dist`) and the API on `api.<domain>`.
 
 ## 8. Health checks and troubleshooting
 

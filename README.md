@@ -315,20 +315,25 @@ Report security issues privately to the project maintainers rather than opening 
 
 MIT. See [LICENSE](LICENSE).
 
-## Cloudflare Pages + Caddy (split hosting)
+## Public server with Caddy and Cloudflare
 
-The frontend can be hosted on Cloudflare Pages while the API stays on your server behind Caddy.
+Recommended single-domain setup (used for `skillconnect.kailaz.in`): run `./start.sh` on the server and let Caddy terminate HTTPS on ports 80/443.
 
-- Frontend: `skillconnect.kailaz.in` (Cloudflare Pages, root directory `frontend`, build command `npm run build`, output `dist`). `frontend/.env.production` points the app at the API; `frontend/public/_redirects` and `_headers` provide SPA routing and security headers.
-- API: `api.skillconnect.kailaz.in` (DNS-only A record to the server, TLS by Caddy):
+```
+skillconnect.kailaz.in {
+	encode zstd gzip
+	@backend path /api/* /uploads/* /socket.io/* /health
+	handle @backend {
+		reverse_proxy 127.0.0.1:5000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:4173
+	}
+}
+```
 
-  ```
-  api.skillconnect.kailaz.in {
-  	encode zstd gzip
-  	reverse_proxy 127.0.0.1:5000
-  }
-  ```
+- Backend `backend/.env`: `FRONTEND_URL=https://skillconnect.kailaz.in`
+- Open TCP 80 and 443 in the server firewall and cloud security list; port 4173 stays on localhost only.
+- Cloudflare DNS: `A skillconnect -> <server-ip>`. Proxied (orange cloud) works with Caddy certificates; if you proxy, forward the real visitor IP so rate limits are per user: `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` on the backend `reverse_proxy` (restrict it to Cloudflare IP ranges with a `remote_ip` matcher).
 
-- Backend `backend/.env`: `FRONTEND_URL=https://skillconnect.kailaz.in` (comma-separate extra origins).
-- Open ports 80 and 443 in the server firewall and cloud security list.
-- If you change the API hostname, update `frontend/.env.production` and the `connect-src` entries in `frontend/public/_headers`.
+Alternative split hosting: frontend on Cloudflare Pages (`frontend/public/_redirects`, `_headers`, `frontend/.env.production`) and the API on a separate hostname behind Caddy. Update `VITE_API_URL`, `VITE_SOCKET_URL` and the `connect-src` entries in `_headers` if you use another API hostname.
