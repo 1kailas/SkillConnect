@@ -6,6 +6,7 @@ import {
   getCertificatesForVerification,
   getAdminCertificates,
   getReviews,
+  dismissReviewReports,
   getPlatformSettings,
   updatePlatformSettings
 } from '../controllers/admin.controller.js';
@@ -23,6 +24,7 @@ router.get('/stats', getStats);
 router.get('/certificates', sanitizePagination, getAdminCertificates);
 router.get('/certificates/pending', sanitizePagination, getCertificatesForVerification);
 router.get('/reviews', sanitizePagination, getReviews);
+router.put('/reviews/:id/dismiss-reports', validateObjectId(), dismissReviewReports);
 router.get('/settings', getPlatformSettings);
 router.put('/settings', updatePlatformSettings);
 

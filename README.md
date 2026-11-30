@@ -19,7 +19,7 @@ Key capabilities:
 - Job posting, search, application lifecycle, direct/application hiring and consent-based live worker tracking
 - Certificate upload and admin verification with private evidence files
 - Portfolio management with image uploads
-- Reviews and ratings after completed hirings
+- Reviews and ratings after completed hirings: rating breakdown and category averages, filters and sorting, helpful votes, public replies, edit/delete, reporting with admin moderation
 - Real-time chat (REST + Socket.IO) with an AI assistant
 - AI-assisted job matching, worker matching, skill-gap analysis, salary estimation and text enhancement (Groq with local fallback)
 - Admin dashboard: users, certificates, hirings, reviews, inquiries and platform settings
@@ -272,13 +272,13 @@ All endpoints are prefixed with `/api`. Protected routes require `Authorization:
 | Workers | `GET /workers`, `GET /workers/search`, `GET /workers/:id`, `PUT /workers/profile`, `POST /workers/certificate`, `PUT /workers/certificate/:certId`, `DELETE /workers/certificate/:certId`, `POST /workers/portfolio`, `DELETE /workers/portfolio/:portfolioId` |
 | Jobs | `GET /jobs`, `GET /jobs/search`, `GET /jobs/:id`, `POST /jobs`, `PUT /jobs/:id`, `DELETE /jobs/:id`, `POST /jobs/:id/apply`, `GET /jobs/:id/applications`, `PUT /jobs/:id/applications/:applicationId`, `GET /jobs/applications/me` |
 | Hirings | `GET /hirings`, `GET /hirings/:id`, `POST /hirings`, `PUT /hirings/:id/respond`, `PUT /hirings/:id/complete`, `PUT /hirings/:id/cancel`, `PUT /hirings/:id/sharing`, `PUT /hirings/:id/location`, `GET /hirings/:id/location` |
-| Reviews | `GET /reviews`, `GET /reviews/eligibility/:userId`, `GET /reviews/:userId`, `POST /reviews`, `PUT /reviews/:id`, `DELETE /reviews/:id`, `POST /reviews/:id/helpful` |
+| Reviews | `GET /reviews`, `GET /reviews/given`, `GET /reviews/pending`, `GET /reviews/eligibility/:userId`, `GET /reviews/:userId` (includes rating summary), `POST /reviews`, `PUT /reviews/:id`, `DELETE /reviews/:id`, `POST /reviews/:id/helpful`, `PUT/DELETE /reviews/:id/reply`, `POST /reviews/:id/report` |
 | Chat | `GET /chat`, `POST /chat`, `GET /chat/:id`, `GET /chat/:id/messages`, `POST /chat/:id/messages`, `POST /chat/ai/message` |
 | Notifications | `GET /notifications`, `PUT /notifications/:id/read`, `PUT /notifications/read-all`, `DELETE /notifications/:id` |
 | Public | `GET /stats/public` |
 | Contact | `POST /contact` (public), `GET /contact`, `PATCH /contact/:id/read`, `DELETE /contact/:id` (admin) |
 | Certificates | `GET /certificates/verify/:certId`, `GET /certificates/:workerId/:certId/file` (owner/admin), `POST /certificates/verify` (admin) |
-| Admin | `GET /admin/stats`, `GET /admin/users`, `PUT /admin/users/:id/status`, `GET /admin/certificates`, `GET /admin/certificates/pending`, `GET /admin/reviews`, `GET /admin/settings`, `PUT /admin/settings` |
+| Admin | `GET /admin/stats`, `GET /admin/users`, `PUT /admin/users/:id/status`, `GET /admin/certificates`, `GET /admin/certificates/pending`, `GET /admin/reviews?flagged=true`, `PUT /admin/reviews/:id/dismiss-reports`, `GET /admin/settings`, `PUT /admin/settings` |
 | AI | `GET /ai/health`, `POST /ai/chat`, `POST /ai/salary/estimate`, `POST /ai/recommendations/jobs`, `POST /ai/recommendations/workers`, `POST /ai/skills/gap-analysis`, `POST /ai/skills/recommendations`, `POST /ai/enhance`, `POST /ai/search/enhance`, `POST /ai/interview/questions` |
 | Health | `GET /health` |
 

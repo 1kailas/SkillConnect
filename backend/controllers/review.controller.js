@@ -37,12 +37,83 @@ const recalculateRevieweeRating = async (reviewee) => {
   });
 };
 
+const REPORT_REASONS = ['spam', 'offensive', 'fake', 'irrelevant', 'other'];
+const CATEGORY_KEYS = ['quality', 'punctuality', 'communication', 'professionalism'];
+
+const normalizeCategories = (categories) => {
+  const result = {};
+  CATEGORY_KEYS.forEach((key) => {
+    const value = Number(categories?.[key]);
+    if (value >= 1 && value <= 5) result[key] = Math.round(value);
+  });
+  return result;
+};
+
+const plain = (doc) => JSON.parse(JSON.stringify(doc));
+
+const presentReview = (review, viewer, hiringTitles = new Map(), { admin = false } = {}) => {
+  const data = plain(review);
+  const viewerId = viewer ? String(viewer._id) : '';
+  const helpfulList = Array.isArray(data.helpful) ? data.helpful.map(String) : [];
+  const reports = Array.isArray(data.reports) ? data.reports : [];
+  const reviewerId = getEntityId(data.reviewer);
+  const revieweeId = getEntityId(data.reviewee);
+  data.helpful = helpfulList.length;
+  data.helpfulByMe = Boolean(viewerId) && helpfulList.includes(viewerId);
+  data.reportedByMe = Boolean(viewerId) && reports.some((report) => String(report.user) === viewerId);
+  data.reportCount = reports.length;
+  data.isMine = Boolean(viewerId) && reviewerId === viewerId;
+  data.canReply = Boolean(viewerId) && revieweeId === viewerId;
+  data.hiringTitle = hiringTitles.get(String(data.hiring)) || data.job?.title || '';
+  if (admin) data.reports = reports;
+  else delete data.reports;
+  return data;
+};
+
+const hiringTitleMap = async (reviews) => {
+  const ids = [...new Set(reviews.map((review) => String(review.hiring || '')).filter(Boolean))];
+  const map = new Map();
+  for (const id of ids) {
+    const hiring = await Hiring.findById(id);
+    if (hiring) map.set(id, hiring.title);
+  }
+  return map;
+};
+
+const buildSummary = (reviews) => {
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  const categoryTotals = Object.fromEntries(CATEGORY_KEYS.map((key) => [key, { sum: 0, count: 0 }]));
+  let sum = 0;
+  reviews.forEach((review) => {
+    const rating = Math.round(Number(review.rating) || 0);
+    if (distribution[rating] !== undefined) distribution[rating] += 1;
+    sum += Number(review.rating) || 0;
+    CATEGORY_KEYS.forEach((key) => {
+      const value = Number(review.categories?.[key]);
+      if (value >= 1 && value <= 5) {
+        categoryTotals[key].sum += value;
+        categoryTotals[key].count += 1;
+      }
+    });
+  });
+  const categories = {};
+  CATEGORY_KEYS.forEach((key) => {
+    categories[key] = categoryTotals[key].count ? Number((categoryTotals[key].sum / categoryTotals[key].count).toFixed(1)) : 0;
+  });
+  return {
+    average: reviews.length ? Number((sum / reviews.length).toFixed(1)) : 0,
+    count: reviews.length,
+    distribution,
+    categories
+  };
+};
+
 // @desc    Get reviews for a user
 // @route   GET /api/reviews/:userId
 // @access  Public
 export const getReviews = async (req, res, next) => {
   try {
-    const reviews = await Review.find({ 
+    const reviews = await Review.find({
       reviewee: req.params.userId,
       'reported.isReported': { $ne: true }
     })
@@ -50,11 +121,71 @@ export const getReviews = async (req, res, next) => {
       .populate('job', 'title')
       .sort('-createdAt');
 
+    const titles = await hiringTitleMap(reviews);
     res.status(200).json({
       success: true,
       count: reviews.length,
-      data: reviews
+      summary: buildSummary(reviews),
+      data: reviews.map((review) => presentReview(review, req.user, titles))
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Reviews written by the current user
+// @route   GET /api/reviews/given
+// @access  Private
+export const getGivenReviews = async (req, res, next) => {
+  try {
+    const reviews = await Review.find({ reviewer: req.user._id })
+      .populate('reviewee', 'name avatar role companyName profession')
+      .populate('job', 'title')
+      .sort('-createdAt');
+    const titles = await hiringTitleMap(reviews);
+    res.status(200).json({
+      success: true,
+      count: reviews.length,
+      data: reviews.map((review) => presentReview(review, req.user, titles))
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Completed hirings the current user has not reviewed yet
+// @route   GET /api/reviews/pending
+// @access  Private
+export const getPendingReviews = async (req, res, next) => {
+  try {
+    if (req.user.role === 'admin') {
+      return res.status(200).json({ success: true, count: 0, data: [] });
+    }
+    const hirings = await Hiring.find({
+      status: 'completed',
+      $or: [{ employer: req.user._id }, { worker: req.user._id }]
+    }).sort('-completedAt');
+    const pending = [];
+    for (const hiring of hirings) {
+      const existing = await Review.findOne({ reviewer: req.user._id, hiring: hiring._id });
+      if (existing) continue;
+      const isEmployer = getEntityId(hiring.employer) === String(req.user._id);
+      const counterpart = await User.findById(getEntityId(isEmployer ? hiring.worker : hiring.employer));
+      if (!counterpart) continue;
+      pending.push({
+        _id: hiring._id,
+        title: hiring.title,
+        completedAt: hiring.completedAt,
+        counterpart: {
+          _id: counterpart._id,
+          name: counterpart.role === 'employer' ? (counterpart.companyName || counterpart.name) : counterpart.name,
+          avatar: counterpart.avatar,
+          role: counterpart.role,
+          profession: counterpart.profession
+        }
+      });
+    }
+    res.status(200).json({ success: true, count: pending.length, data: pending });
   } catch (error) {
     next(error);
   }
@@ -148,7 +279,7 @@ export const createReview = async (req, res, next) => {
       hiring: hiring._id,
       job: hiring.job || undefined,
       rating: parsedRating,
-      categories,
+      categories: normalizeCategories(categories),
       comment: sanitizeInput(comment, 2000)
     });
 
@@ -201,6 +332,9 @@ export const updateReview = async (req, res, next) => {
         updateData[field] = req.body[field];
       }
     });
+    if (updateData.categories !== undefined) {
+      updateData.categories = normalizeCategories(updateData.categories);
+    }
 
     if (updateData.rating !== undefined) {
       const parsedRating = parseRating(updateData.rating);
@@ -272,36 +406,130 @@ export const deleteReview = async (req, res, next) => {
 export const markHelpful = async (req, res, next) => {
   try {
     const review = await Review.findById(req.params.id);
-
     if (!review) {
-      return res.status(404).json({
-        success: false,
-        message: 'Review not found'
-      });
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    const userIdStr = String(req.user._id);
+    if (getEntityId(review.reviewer) === userIdStr) {
+      return res.status(400).json({ success: false, message: 'You cannot mark your own review as helpful' });
     }
 
-    // Ensure helpful is an array
-    if (!Array.isArray(review.helpful)) {
-      review.helpful = [];
-    }
-
-    const userIdStr = req.user._id.toString();
-    const alreadyMarked = review.helpful.some(id => String(id) === userIdStr);
-
-    if (alreadyMarked) {
-      // Remove from helpful
-      review.helpful = review.helpful.filter(id => String(id) !== userIdStr);
-    } else {
-      // Add to helpful
-      review.helpful.push(req.user._id);
-    }
-
+    const helpful = Array.isArray(review.helpful) ? review.helpful.map(String) : [];
+    review.helpful = helpful.includes(userIdStr) ? helpful.filter((id) => id !== userIdStr) : [...helpful, userIdStr];
     await review.save();
 
     res.status(200).json({
       success: true,
-      data: review
+      data: { helpful: review.helpful.length, helpfulByMe: review.helpful.includes(userIdStr) }
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Reply to a review about me
+// @route   PUT /api/reviews/:id/reply
+// @access  Private (reviewee)
+export const replyToReview = async (req, res, next) => {
+  try {
+    const review = await Review.findById(req.params.id);
+    if (!review) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    if (getEntityId(review.reviewee) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Only the person who was reviewed can reply' });
+    }
+    const text = sanitizeInput(req.body.text, 1000);
+    if (!text || text.trim().length < 2) {
+      return res.status(400).json({ success: false, message: 'Reply must be at least 2 characters' });
+    }
+    const isNew = !review.response?.text;
+    review.response = { text: text.trim(), respondedAt: new Date().toISOString() };
+    await review.save();
+
+    if (isNew) {
+      try {
+        await Notification.create({
+          recipient: getEntityId(review.reviewer),
+          type: 'review',
+          title: 'Reply to your review',
+          message: `${req.user.name || 'Someone'} replied to your review.`,
+          link: req.user.role === 'worker' ? '/dashboard/employer/reviews' : '/dashboard/worker/reviews',
+          data: { reviewId: review._id }
+        });
+      } catch (_e) {}
+    }
+
+    res.status(200).json({ success: true, data: { response: review.response } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Remove my reply to a review
+// @route   DELETE /api/reviews/:id/reply
+// @access  Private (reviewee)
+export const deleteReply = async (req, res, next) => {
+  try {
+    const review = await Review.findById(req.params.id);
+    if (!review) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    if (getEntityId(review.reviewee) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Only the person who was reviewed can remove the reply' });
+    }
+    review.response = null;
+    await review.save();
+    res.status(200).json({ success: true, data: { response: null } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Report a review for moderation
+// @route   POST /api/reviews/:id/report
+// @access  Private
+export const reportReview = async (req, res, next) => {
+  try {
+    const review = await Review.findById(req.params.id);
+    if (!review) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    const userId = String(req.user._id);
+    if (getEntityId(review.reviewer) === userId) {
+      return res.status(400).json({ success: false, message: 'You cannot report your own review' });
+    }
+    const reason = String(req.body.reason || '');
+    if (!REPORT_REASONS.includes(reason)) {
+      return res.status(400).json({ success: false, message: `Reason must be one of: ${REPORT_REASONS.join(', ')}` });
+    }
+    const reports = Array.isArray(review.reports) ? review.reports : [];
+    if (reports.some((report) => String(report.user) === userId)) {
+      return res.status(409).json({ success: false, message: 'You have already reported this review' });
+    }
+    review.reports = [...reports, {
+      user: userId,
+      reason,
+      details: sanitizeInput(req.body.details, 500) || '',
+      createdAt: new Date().toISOString()
+    }];
+    await review.save();
+
+    try {
+      const admins = await User.find({ role: 'admin' });
+      for (const admin of admins) {
+        await Notification.create({
+          recipient: admin._id,
+          type: 'review',
+          title: 'Review reported',
+          message: `A review was reported as ${reason}.`,
+          link: '/dashboard/admin/reviews',
+          data: { reviewId: review._id }
+        });
+      }
+    } catch (_e) {}
+
+    res.status(200).json({ success: true, message: 'Thanks, the review was sent to moderators' });
   } catch (error) {
     next(error);
   }

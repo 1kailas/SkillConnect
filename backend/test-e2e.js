@@ -602,6 +602,72 @@ async function runTests() {
   });
   assert(reverseEligibility.status === 200 && reverseEligibility.data?.data?.eligible === true, 'The other completed-hiring participant remains eligible until they review');
 
+  const reviewId = completedReview.data?.data?._id;
+  const authOf = (token) => ({ Authorization: `Bearer ${token}` });
+
+  const summaryList = await request(`/reviews/${deepaId}`, { headers: authOf(deepaToken) });
+  const listedReview = summaryList.data?.data?.find((review) => String(review._id) === String(reviewId));
+  assert(
+    summaryList.data?.summary?.count >= 1 && summaryList.data.summary.distribution?.[5] >= 1 && typeof summaryList.data.summary.average === 'number',
+    'GET /api/reviews/:userId returns a rating summary with distribution'
+  );
+  assert(
+    listedReview && typeof listedReview.helpful === 'number' && listedReview.helpfulByMe === false && listedReview.canReply === true && listedReview.isMine === false && !('reports' in listedReview),
+    'Review list exposes helpful count and viewer flags without report details'
+  );
+
+  const ownHelpful = await request(`/reviews/${reviewId}/helpful`, { method: 'POST', headers: authOf(employerToken) });
+  assert(ownHelpful.status === 400, 'Reviewers cannot mark their own review as helpful');
+  const helpfulOn = await request(`/reviews/${reviewId}/helpful`, { method: 'POST', headers: authOf(deepaToken) });
+  const helpfulOff = await request(`/reviews/${reviewId}/helpful`, { method: 'POST', headers: authOf(deepaToken) });
+  assert(helpfulOn.data?.data?.helpful === 1 && helpfulOn.data?.data?.helpfulByMe === true && helpfulOff.data?.data?.helpful === 0 && helpfulOff.data?.data?.helpfulByMe === false, 'Helpful vote toggles on and off');
+
+  const badReply = await request(`/reviews/${reviewId}/reply`, { method: 'PUT', headers: authOf(employerToken), body: { text: 'Reply from the reviewer' } });
+  assert(badReply.status === 403, 'Only the reviewed person can reply to a review');
+  const shortReply = await request(`/reviews/${reviewId}/reply`, { method: 'PUT', headers: authOf(deepaToken), body: { text: 'x' } });
+  assert(shortReply.status === 400, 'Reply must have meaningful text');
+  const goodReply = await request(`/reviews/${reviewId}/reply`, { method: 'PUT', headers: authOf(deepaToken), body: { text: 'Thank you for the opportunity' } });
+  const afterReply = await request(`/reviews/${deepaId}`);
+  assert(
+    goodReply.status === 200 && afterReply.data?.data?.find((review) => String(review._id) === String(reviewId))?.response?.text === 'Thank you for the opportunity',
+    'Reviewed person can post a public reply'
+  );
+  const deleteReplyRes = await request(`/reviews/${reviewId}/reply`, { method: 'DELETE', headers: authOf(deepaToken) });
+  const afterDeleteReply = await request(`/reviews/${deepaId}`);
+  assert(
+    deleteReplyRes.status === 200 && !afterDeleteReply.data?.data?.find((review) => String(review._id) === String(reviewId))?.response,
+    'Reviewed person can remove their reply'
+  );
+
+  const anonReport = await request(`/reviews/${reviewId}/report`, { method: 'POST', body: { reason: 'spam' } });
+  const selfReport = await request(`/reviews/${reviewId}/report`, { method: 'POST', headers: authOf(employerToken), body: { reason: 'spam' } });
+  const badReason = await request(`/reviews/${reviewId}/report`, { method: 'POST', headers: authOf(deepaToken), body: { reason: 'dislike' } });
+  const goodReport = await request(`/reviews/${reviewId}/report`, { method: 'POST', headers: authOf(deepaToken), body: { reason: 'fake', details: 'Not a real job' } });
+  const dupReport = await request(`/reviews/${reviewId}/report`, { method: 'POST', headers: authOf(deepaToken), body: { reason: 'fake' } });
+  assert(anonReport.status === 401 && selfReport.status === 400 && badReason.status === 400 && goodReport.status === 200 && dupReport.status === 409, 'Review reporting validates auth, reason, self-report and duplicates');
+
+  const adminFlagged = await request('/admin/reviews?flagged=true', { headers: authOf(adminToken) });
+  const flaggedItem = adminFlagged.data?.data?.find((review) => String(review._id) === String(reviewId));
+  assert(adminFlagged.status === 200 && flaggedItem?.reportCount === 1 && flaggedItem.reports?.[0]?.reason === 'fake', 'Admin sees reported reviews with reasons');
+  const publicAfterReport = await request(`/reviews/${deepaId}`, { headers: authOf(deepaToken) });
+  assert(publicAfterReport.data?.data?.find((review) => String(review._id) === String(reviewId))?.reportedByMe === true, 'Reporter sees reportedByMe');
+  const nonAdminDismiss = await request(`/admin/reviews/${reviewId}/dismiss-reports`, { method: 'PUT', headers: authOf(employerToken) });
+  const dismiss = await request(`/admin/reviews/${reviewId}/dismiss-reports`, { method: 'PUT', headers: authOf(adminToken) });
+  const afterDismiss = await request('/admin/reviews?flagged=true', { headers: authOf(adminToken) });
+  assert(nonAdminDismiss.status === 403 && dismiss.status === 200 && !afterDismiss.data?.data?.some((review) => String(review._id) === String(reviewId)), 'Only admins can dismiss reports and flagged list updates');
+
+  const givenList = await request('/reviews/given', { headers: authOf(employerToken) });
+  assert(givenList.status === 200 && givenList.data?.data?.some((review) => String(review._id) === String(reviewId) && review.reviewee?.name), 'GET /api/reviews/given lists reviews I wrote with the reviewee');
+  const pendingForDeepa = await request('/reviews/pending', { headers: authOf(deepaToken) });
+  assert(
+    pendingForDeepa.status === 200 && pendingForDeepa.data?.data?.some((item) => String(item._id) === String(directHiring?._id) && item.counterpart?.name),
+    'GET /api/reviews/pending lists completed hirings awaiting my review'
+  );
+  const editReview = await request(`/reviews/${reviewId}`, { method: 'PUT', headers: authOf(employerToken), body: { rating: 4, comment: 'Updated comment', categories: { quality: 4, punctuality: 9 } } });
+  assert(editReview.status === 200 && editReview.data?.data?.rating === 4 && editReview.data.data.categories?.punctuality === undefined, 'Reviewer can edit rating and comment, invalid categories are dropped');
+  const otherEdit = await request(`/reviews/${reviewId}`, { method: 'PUT', headers: authOf(deepaToken), body: { rating: 1 } });
+  assert(otherEdit.status === 401 || otherEdit.status === 403, 'Others cannot edit a review');
+
   const employerHiringList = await request('/hirings?status=completed', {
     headers: { Authorization: `Bearer ${employerToken}` }
   });

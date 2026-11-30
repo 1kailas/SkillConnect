@@ -8,6 +8,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import useAuthStore from '../store/authStore';
 import HireWorkerModal from '../components/HireWorkerModal';
 import ReviewModal from '../components/ReviewModal';
+import ReviewsPanel from '../components/ReviewsPanel';
 import assetUrl from '../lib/assetUrl';
 
 const WorkerProfile = () => {
@@ -16,14 +17,13 @@ const WorkerProfile = () => {
   const { isAuthenticated, user } = useAuthStore();
   
   const [worker, setWorker] = useState(null);
-  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [reviewsLoading, setReviewsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('about');
   const [showContactModal, setShowContactModal] = useState(false);
   const [showHireModal, setShowHireModal] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [eligibleHiring, setEligibleHiring] = useState(null);
+  const [reviewsReload, setReviewsReload] = useState(0);
   const [isSaved, setIsSaved] = useState(false);
   const [contactMessage, setContactMessage] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
@@ -39,12 +39,6 @@ const WorkerProfile = () => {
   }, [id]);
 
   useEffect(() => {
-    if (activeTab === 'reviews' && worker) {
-      fetchReviews();
-    }
-  }, [activeTab, worker]);
-
-  useEffect(() => {
     const loadReviewEligibility = async () => {
       if (!isAuthenticated || user?.role !== 'employer' || !worker?._id) {
         setEligibleHiring(null);
@@ -58,7 +52,7 @@ const WorkerProfile = () => {
       }
     };
     loadReviewEligibility();
-  }, [isAuthenticated, user?.role, worker?._id]);
+  }, [isAuthenticated, user?.role, worker?._id, reviewsReload]);
 
   const fetchWorkerProfile = async () => {
     try {
@@ -74,19 +68,6 @@ const WorkerProfile = () => {
       }
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchReviews = async () => {
-    try {
-      setReviewsLoading(true);
-      const { data } = await api.get(`/reviews/${id}`);
-      setReviews(data.data || []);
-    } catch (error) {
-      console.error('Error fetching reviews:', error);
-      setReviews([]);
-    } finally {
-      setReviewsLoading(false);
     }
   };
 
@@ -585,105 +566,19 @@ const WorkerProfile = () => {
                   exit={{ opacity: 0, y: -10 }}
                   className="space-y-4"
                 >
-                  {/* Rating Summary */}
-                  <div className="card">
-                    <div className="flex flex-col sm:flex-row items-center gap-6">
-                      <div className="text-center">
-                        <div className="text-5xl font-bold text-slate-900">{Number(ratingValue).toFixed(1)}</div>
-                        <div className="flex justify-center gap-1 my-2">
-                          {[1,2,3,4,5].map(star => (
-                            <FiStar 
-                              key={star}
-                              className={`w-5 h-5 ${star <= ratingValue ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}`}
-                            />
-                          ))}
-                        </div>
-                        <p className="text-sm text-slate-500">{reviewCount} reviews</p>
-                      </div>
-                      <div className="flex-1 w-full">
-                        {[5,4,3,2,1].map(rating => {
-                          const count = reviews.filter(r => Math.round(r.rating) === rating).length;
-                          const percentage = reviewCount > 0 ? (count / reviewCount) * 100 : 0;
-                          return (
-                            <div key={rating} className="flex items-center gap-2 mb-1">
-                              <span className="text-sm w-3">{rating}</span>
-                              <FiStar className="w-4 h-4 text-amber-500" />
-                              <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                                <div 
-                                  className="h-full bg-amber-500 rounded-full transition-all"
-                                  style={{ width: `${percentage}%` }}
-                                />
-                              </div>
-                              <span className="text-sm text-slate-500 w-8">{count}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-between items-center px-1">
-                    <h3 className="text-lg font-bold text-slate-900">Worker Reviews</h3>
-                    {user?.role === 'employer' && user?._id !== worker._id && (
-                      eligibleHiring ? (
+                  {user?.role === 'employer' && user?._id !== worker._id && (
+                    <div className="flex items-center justify-between gap-3 px-1">
+                      <h3 className="text-lg font-bold text-slate-900">Worker Reviews</h3>
+                      {eligibleHiring ? (
                         <button onClick={() => setShowReviewModal(true)} className="btn btn-sm btn-primary flex items-center gap-1.5">
                           <FiStar /> Write a Review
                         </button>
                       ) : (
                         <span className="text-xs text-slate-500">Reviews can be left after a completed hiring</span>
-                      )
-                    )}
-                  </div>
-
-                  {/* Reviews List */}
-                  {reviewsLoading ? (
-                    <div className="card py-8">
-                      <LoadingSpinner text="Loading reviews..." />
-                    </div>
-                  ) : reviews.length > 0 ? (
-                    reviews.map((review, index) => (
-                      <motion.div
-                        key={review._id || index}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: index * 0.05 }}
-                        className="card"
-                      >
-                        <div className="flex items-start gap-4">
-                          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white font-bold flex-shrink-0">
-                            {review.reviewer?.name?.charAt(0) || review.employerName?.charAt(0) || 'U'}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-start justify-between mb-2">
-                              <div>
-                                <h4 className="font-semibold text-slate-900">{review.reviewer?.name || review.employerName || 'Anonymous'}</h4>
-                                <div className="flex items-center gap-2">
-                                  <div className="flex">
-                                    {[1,2,3,4,5].map(star => (
-                                      <FiStar 
-                                        key={star}
-                                        className={`w-4 h-4 ${star <= review.rating ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}`}
-                                      />
-                                    ))}
-                                  </div>
-                                  <span className="text-sm text-slate-500">{formatDate(review.createdAt)}</span>
-                                </div>
-                              </div>
-                            </div>
-                            <p className="text-slate-700">{review.comment || review.review}</p>
-                            {review.jobTitle && (
-                              <p className="text-sm text-slate-500 mt-2">Job: {review.jobTitle}</p>
-                            )}
-                          </div>
-                        </div>
-                      </motion.div>
-                    ))
-                  ) : (
-                    <div className="card text-center py-8 text-slate-500">
-                      <FiStar className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                      <p>No reviews yet.</p>
+                      )}
                     </div>
                   )}
+                  <ReviewsPanel userId={worker._id} reloadKey={reviewsReload} emptyText="No reviews yet." />
                 </motion.div>
               )}
             </>
@@ -836,8 +731,7 @@ const WorkerProfile = () => {
         hiring={eligibleHiring}
         reviewee={{ _id: worker._id, name: worker.name, role: 'worker' }}
         onSuccess={() => {
-          setEligibleHiring(null);
-          fetchReviews();
+          setReviewsReload((value) => value + 1);
           fetchWorkerProfile();
         }}
       />

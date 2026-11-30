@@ -1,6 +1,6 @@
 {
   "name": "skillconnect-backend",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "SkillConnect Kerala Backend API",
   "main": "server.js",
   "type": "module",

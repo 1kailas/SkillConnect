@@ -13,17 +13,23 @@ const categoryLabels = {
 
 const initialRatings = { rating: 0, quality: 0, punctuality: 0, communication: 0, professionalism: 0 };
 
-const ReviewModal = ({ isOpen, onClose, hiring, reviewee, onSuccess }) => {
+const ReviewModal = ({ isOpen, onClose, hiring, reviewee, review, onSuccess }) => {
   const [ratings, setRatings] = useState(initialRatings);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
-      setRatings(initialRatings);
-      setComment('');
+      setRatings(review ? {
+        rating: review.rating || 0,
+        quality: review.categories?.quality || 0,
+        punctuality: review.categories?.punctuality || 0,
+        communication: review.categories?.communication || 0,
+        professionalism: review.categories?.professionalism || 0
+      } : initialRatings);
+      setComment(review?.comment || '');
     }
-  }, [isOpen]);
+  }, [isOpen, review?._id]);
 
   const setRating = (key) => (value) => setRatings((current) => ({ ...current, [key]: value }));
 
@@ -38,14 +44,15 @@ const ReviewModal = ({ isOpen, onClose, hiring, reviewee, onSuccess }) => {
       const categories = Object.fromEntries(
         Object.entries(categoryLabels).map(([key]) => [key, ratings[key] || ratings.rating])
       );
-      const { data } = await api.post('/reviews', {
-        reviewee: reviewee?._id || reviewee,
-        hiring: hiring?._id || hiring,
-        rating: ratings.rating,
-        categories,
-        comment: comment.trim()
-      });
-      toast.success('Review submitted');
+      const payload = { rating: ratings.rating, categories, comment: comment.trim() };
+      const { data } = review
+        ? await api.put(`/reviews/${review._id}`, payload)
+        : await api.post('/reviews', {
+          ...payload,
+          reviewee: reviewee?._id || reviewee,
+          hiring: hiring?._id || hiring
+        });
+      toast.success(review ? 'Review updated' : 'Review submitted');
       onSuccess?.(data.data);
       onClose?.();
     } catch (error) {
@@ -56,7 +63,7 @@ const ReviewModal = ({ isOpen, onClose, hiring, reviewee, onSuccess }) => {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Review ${reviewee?.name || 'hiring participant'}`} disableClose={submitting}>
+    <Modal isOpen={isOpen} onClose={onClose} title={`${review ? 'Edit review for' : 'Review'} ${reviewee?.name || 'hiring participant'}`} disableClose={submitting}>
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
           <span className="label">Overall rating *</span>
@@ -86,7 +93,7 @@ const ReviewModal = ({ isOpen, onClose, hiring, reviewee, onSuccess }) => {
         </div>
         <div className="flex flex-col-reverse gap-3 sm:flex-row">
           <button type="button" className="btn btn-outline flex-1" onClick={onClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary flex-1" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit review'}</button>
+          <button type="submit" className="btn btn-primary flex-1" disabled={submitting}>{submitting ? 'Saving…' : (review ? 'Save changes' : 'Submit review')}</button>
         </div>
       </form>
     </Modal>

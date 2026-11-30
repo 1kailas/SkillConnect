@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FiStar, FiSearch, FiTrash2, FiBriefcase, FiThumbsUp, FiMessageSquare } from 'react-icons/fi';
+import { FiStar, FiSearch, FiTrash2, FiBriefcase, FiThumbsUp, FiMessageSquare, FiFlag, FiCheck } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../../lib/axios';
@@ -11,6 +11,7 @@ const Reviews = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [ratingFilter, setRatingFilter] = useState('all');
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -28,6 +29,16 @@ const Reviews = () => {
       toast.error('Failed to load reviews');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const dismissReports = async (review) => {
+    try {
+      await api.put(`/admin/reviews/${review._id}/dismiss-reports`);
+      setReviews(prev => prev.map(r => (r._id === review._id ? { ...r, reports: [], reportCount: 0 } : r)));
+      toast.success('Reports dismissed, review kept');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to dismiss reports');
     }
   };
 
@@ -58,13 +69,14 @@ const Reviews = () => {
 
     const matchesRating = ratingFilter === 'all' || Math.round(rev.rating) === Number(ratingFilter);
 
-    return matchesSearch && matchesRating;
+    return matchesSearch && matchesRating && (!flaggedOnly || rev.reportCount > 0);
   });
 
   const avgRating = reviews.length > 0
     ? (reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length).toFixed(1)
     : '0.0';
 
+  const flaggedCount = reviews.filter(r => r.reportCount > 0).length;
   const fiveStarCount = reviews.filter(r => Number(r.rating) >= 5).length;
 
   if (loading) {
@@ -123,6 +135,14 @@ const Reviews = () => {
             className="input pl-10 w-full"
           />
         </div>
+        <button
+          type="button"
+          onClick={() => setFlaggedOnly(value => !value)}
+          aria-pressed={flaggedOnly}
+          className={`btn inline-flex items-center justify-center gap-2 ${flaggedOnly ? 'btn-primary' : 'btn-outline'}`}
+        >
+          <FiFlag aria-hidden="true" /> Reported ({flaggedCount})
+        </button>
         <div className="sm:w-48">
           <select
             value={ratingFilter}
@@ -199,16 +219,34 @@ const Reviews = () => {
 
                     <div className="flex items-center gap-4 text-xs text-slate-400">
                       <span>{rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : 'Recent'}</span>
-                      {rev.helpful?.length > 0 && (
+                      {rev.helpful > 0 && (
                         <span className="flex items-center gap-1 text-slate-500">
-                          <FiThumbsUp className="w-3 h-3" /> {rev.helpful.length} found helpful
+                          <FiThumbsUp className="w-3 h-3" /> {rev.helpful} found helpful
                         </span>
                       )}
                     </div>
+                    {rev.response?.text && (
+                      <p className="mt-3 rounded-lg border-l-4 border-primary-500 bg-slate-50 p-2 text-xs text-slate-600"><strong>Reply:</strong> {rev.response.text}</p>
+                    )}
+                    {rev.reportCount > 0 && (
+                      <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">
+                        <p className="flex items-center gap-1 font-semibold"><FiFlag aria-hidden="true" /> Reported {rev.reportCount} time{rev.reportCount > 1 ? 's' : ''}</p>
+                        <ul className="mt-1 list-disc pl-5">
+                          {(rev.reports || []).map((report, index) => (
+                            <li key={index}>{report.reason}{report.details ? `: ${report.details}` : ''}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex md:flex-col items-center justify-end gap-2">
+                  {rev.reportCount > 0 && (
+                    <button type="button" onClick={() => dismissReports(rev)} className="btn btn-outline text-xs px-3 py-1.5 flex items-center gap-1" title="Keep the review and clear its reports">
+                      <FiCheck className="w-3.5 h-3.5" /> Keep review
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(rev)}

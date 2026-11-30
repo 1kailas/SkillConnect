@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.0 - Reviews and Ratings upgrade
+
+### Added
+- Rating summary on profiles and dashboards: average, 1-5 star distribution (click to filter) and category averages
+- Filter by stars and sort (newest, highest, lowest, most helpful)
+- Helpful votes that toggle per user (reviewers cannot vote on their own review)
+- Public replies: the reviewed person can reply, edit and remove their reply; the reviewer is notified
+- Report review with reason and details; admins are notified and can keep or remove reported reviews (new "Reported" filter)
+- Reviews dashboard with "Reviews about me", "Reviews I wrote" (edit and delete) and "Awaiting my review" (leave a review) for workers and employers
+- New API: `GET /reviews/given`, `GET /reviews/pending`, `PUT/DELETE /reviews/:id/reply`, `POST /reviews/:id/report`, `PUT /admin/reviews/:id/dismiss-reports`
+
+### Changed
+- `helpful` is now a vote count with `helpfulByMe`; review categories are validated (1-5)
+- Removed the unused ReviewCard component
+
+
 ## v2.0.0 - Hiring, Verification and Production Release
 
 Release name: **Kerala Production Release**

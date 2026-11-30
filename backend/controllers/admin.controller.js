@@ -263,15 +263,21 @@ export const getReviews = async (req, res, next) => {
     const { page = 1, limit = 20 } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const reviews = await Review.find()
-      .sort('-createdAt')
-      .limit(parseInt(limit))
-      .skip(skip)
-      .populate('reviewer', 'name avatar email')
-      .populate('reviewee', 'name avatar email')
-      .populate('job', 'title');
+    const all = await Review.find().sort('-createdAt');
+    const flaggedIds = new Set(all.filter((review) => Array.isArray(review.reports) && review.reports.length > 0).map((review) => String(review._id)));
+    const wantFlagged = req.query.flagged === 'true';
+    const pool = wantFlagged ? all.filter((review) => flaggedIds.has(String(review._id))) : all;
+    const pageIds = pool.slice(skip, skip + parseInt(limit)).map((review) => String(review._id));
 
-    const total = await Review.countDocuments();
+    const reviews = pageIds.length
+      ? await Review.find({ _id: { $in: pageIds } })
+        .sort('-createdAt')
+        .populate('reviewer', 'name avatar email')
+        .populate('reviewee', 'name avatar email')
+        .populate('job', 'title')
+      : [];
+
+    const total = pool.length;
 
     res.status(200).json({
       success: true,
@@ -279,8 +285,31 @@ export const getReviews = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: reviews
+      flaggedCount: flaggedIds.size,
+      data: reviews.map((review) => {
+        const data = JSON.parse(JSON.stringify(review));
+        data.reportCount = Array.isArray(data.reports) ? data.reports.length : 0;
+        data.helpful = Array.isArray(data.helpful) ? data.helpful.length : 0;
+        return data;
+      })
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Dismiss all reports on a review (keeps the review)
+// @route   PUT /api/admin/reviews/:id/dismiss-reports
+// @access  Private/Admin
+export const dismissReviewReports = async (req, res, next) => {
+  try {
+    const review = await Review.findById(req.params.id);
+    if (!review) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    review.reports = [];
+    await review.save();
+    res.status(200).json({ success: true, message: 'Reports dismissed' });
   } catch (error) {
     next(error);
   }
